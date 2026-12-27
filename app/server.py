@@ -1,12 +1,15 @@
 """Lean server. Python standard library only, so it runs anywhere.
 
 Routes:
-  GET  /              local simulator page, no phone number needed
-  POST /simulate      JSON in and out, same brain as the call
-  POST /voice         Twilio webhook, returns Gather TwiML
-  POST /voice/handle  Twilio posts SpeechResult here, gets next TwiML
-  POST /twiml         ConversationRelay TwiML when PUBLIC_BASE_URL is set,
-                      else the Gather route so the call still works
+  GET  /               local simulator page, no phone number needed
+  GET  /health         basic health check
+  POST /simulate       JSON in and out, same brain as the call
+  POST /simulate/reset clear one simulator session
+  POST /relay          ConversationRelay JSON event test route (no paid WS needed)
+  POST /voice          Twilio webhook, returns Gather TwiML
+  POST /voice/handle   Twilio posts SpeechResult here, gets next TwiML
+  POST /twiml          ConversationRelay TwiML when PUBLIC_BASE_URL is valid,
+                       else the Gather route so the call still works
 
 Run: python3 -m app.server   then open http://localhost:8000
 """
@@ -16,8 +19,8 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from .shop import Session, Shop
-from .twiml import (conversation_relay_twiml, gather_twiml,
-                    valid_twilio_signature, welcome_twiml)
+from .twiml import (conversation_relay_twiml, gather_twiml, relay_reply,
+                    relay_ws_url, valid_twilio_signature, welcome_twiml)
 
 SHOP = Shop()
 SESSIONS = {}
@@ -35,22 +38,46 @@ def _send(start_response, body, content_type="text/xml; charset=utf-8", status="
     return [data]
 
 
+def _read_body(environ):
+    raw_len = environ.get("CONTENT_LENGTH")
+    if raw_len in (None, ""):
+        return b""
+    length = int(raw_len)
+    if length < 0:
+        raise ValueError("negative content length")
+    return environ["wsgi.input"].read(length) if length else b""
+
+
+def _read_json(raw):
+    data = json.loads(raw or b"{}")
+    if not isinstance(data, dict):
+        raise ValueError("body must be a JSON object")
+    return data
+
+
 def application(environ, start_response):
     path, method = environ.get("PATH_INFO", "/"), environ.get("REQUEST_METHOD", "GET")
-    length = int(environ.get("CONTENT_LENGTH") or 0)
-    raw = environ["wsgi.input"].read(length) if length else b""
+    try:
+        raw = _read_body(environ)
+    except ValueError:
+        return _send(start_response, json.dumps({"error": "invalid content-length"}),
+                     "application/json", "400 Bad Request")
 
     if path == "/" and method == "GET":
         return _send(start_response, SIMULATOR.read_bytes(), "text/html; charset=utf-8")
 
-    if path == "/health":
-        return _send(start_response, json.dumps({"ok": True}), "application/json")
+    if path == "/health" and method == "GET":
+        base = os.environ.get("PUBLIC_BASE_URL", "").strip()
+        ws = relay_ws_url(base)
+        return _send(start_response, json.dumps({
+            "ok": True,
+            "conversation_relay_ready": bool(ws),
+            "twilio_signature_enforced": bool(os.environ.get("TWILIO_AUTH_TOKEN")),
+        }), "application/json")
 
     if path == "/simulate" and method == "POST":
         try:
-            data = json.loads(raw or b"{}")
-            if not isinstance(data, dict):
-                raise ValueError("body must be a JSON object")
+            data = _read_json(raw)
         except (json.JSONDecodeError, ValueError):
             return _send(start_response, json.dumps({"error": "bad json"}),
                          "application/json", "400 Bad Request")
@@ -59,6 +86,38 @@ def application(environ, start_response):
         return _send(start_response, json.dumps({
             "reply": reply, "orders": session.orders,
             "pending": session.pending}), "application/json")
+
+    if path == "/simulate/reset" and method == "POST":
+        try:
+            data = _read_json(raw)
+        except (json.JSONDecodeError, ValueError):
+            return _send(start_response, json.dumps({"error": "bad json"}),
+                         "application/json", "400 Bad Request")
+        key = str(data.get("session", "demo"))
+        SESSIONS.pop("sim:" + key, None)
+        SESSIONS.pop("relay:" + key, None)
+        return _send(start_response, json.dumps({"ok": True, "session": key}),
+                     "application/json")
+
+    if path == "/relay" and method == "POST":
+        try:
+            data = _read_json(raw)
+        except (json.JSONDecodeError, ValueError):
+            return _send(start_response, json.dumps({"error": "bad json"}),
+                         "application/json", "400 Bad Request")
+        call_key = str(data.get("callSid") or data.get("session") or "demo")
+        session = session_for("relay:" + call_key)
+        try:
+            event_reply = relay_reply(SHOP, session, data)
+        except ValueError as exc:
+            return _send(start_response, json.dumps({"error": str(exc)}),
+                         "application/json", "400 Bad Request")
+        return _send(start_response, json.dumps({
+            "event": data.get("type"),
+            "response": event_reply,
+            "orders": session.orders,
+            "pending": session.pending,
+        }), "application/json")
 
     if path in ("/voice", "/voice/handle", "/twiml") and method in ("GET", "POST"):
         params = {k: v[0] for k, v in parse_qs(raw.decode(errors="ignore")).items()}
@@ -73,9 +132,8 @@ def application(environ, start_response):
         if path == "/voice":
             return _send(start_response, welcome_twiml())
         if path == "/twiml":
-            base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
-            if base:
-                ws = base.replace("https://", "wss://").replace("http://", "ws://") + "/ws"
+            ws = relay_ws_url(os.environ.get("PUBLIC_BASE_URL", ""))
+            if ws:
                 return _send(start_response, conversation_relay_twiml(ws))
             return _send(start_response, welcome_twiml())
         speech = params.get("SpeechResult", "")

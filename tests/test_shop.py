@@ -14,7 +14,7 @@ from unittest.mock import patch
 from app.server import application
 from app.shop import Session, Shop
 from app.twiml import (conversation_relay_twiml, gather_twiml, relay_reply,
-                       valid_twilio_signature)
+                       relay_ws_url, valid_twilio_signature, ws_accept_key)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,6 +76,32 @@ class TwimlTest(unittest.TestCase):
         dtmf = relay_reply(shop, s, {"type": "dtmf", "digit": "3"})
         self.assertIn("udhaar", dtmf["token"].lower())
         self.assertTrue(s.awaiting_name)
+
+        empty_prompt = relay_reply(shop, s, {"type": "prompt", "voicePrompt": "   "})
+        self.assertIn("could not hear", empty_prompt["token"].lower())
+        bad_dtmf = relay_reply(shop, s, {"type": "dtmf", "digit": "9"})
+        self.assertIn("Press 1", bad_dtmf["token"])
+        err_msg = relay_reply(shop, s, {"type": "error", "description": "boom"})
+        self.assertIn("error", err_msg["token"].lower())
+        with self.assertRaises(ValueError):
+            relay_reply(shop, s, "not-a-dict")
+        with self.assertRaises(ValueError):
+            relay_reply(shop, s, {})
+
+    def test_relay_url_validation_and_ws_accept_key(self):
+        self.assertEqual(relay_ws_url("https://shop.example.com/"), "wss://shop.example.com/ws")
+        self.assertEqual(relay_ws_url("http://localhost:8000"), "ws://localhost:8000/ws")
+        self.assertIsNone(relay_ws_url(""))
+        self.assertIsNone(relay_ws_url("ftp://example.com"))
+        with self.assertRaises(ValueError):
+            conversation_relay_twiml("https://not-a-ws.example.com")
+        # RFC 6455 section 1.3 canonical test vector
+        self.assertEqual(
+            ws_accept_key("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+        )
+        with self.assertRaises(ValueError):
+            ws_accept_key("")
 
     def test_signature(self):
         url, params = "https://example.com/voice", {"CallSid": "CA1", "From": "+91"}
@@ -164,10 +190,52 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(status, "200 OK")
             self.assertIn("<Gather", body)
 
+    def test_relay_endpoint_reset_and_error_paths(self):
+        status, body = call_wsgi("/relay", json.dumps({
+            "callSid": "CA-RELAY-1", "type": "setup"
+        }).encode())
+        self.assertEqual(status, "200 OK")
+        self.assertIsNone(json.loads(body)["response"])
+
+        status, body = call_wsgi("/relay", json.dumps({
+            "callSid": "CA-RELAY-1", "type": "prompt", "voicePrompt": "anna rendu kg arisi venum"
+        }).encode())
+        self.assertEqual(status, "200 OK")
+        self.assertIn("120 rupees", json.loads(body)["response"]["token"])
+
+        status, body = call_wsgi("/relay", json.dumps({
+            "callSid": "CA-RELAY-1", "type": "dtmf", "digit": "3"
+        }).encode())
+        self.assertEqual(status, "200 OK")
+        self.assertIn("udhaar", json.loads(body)["response"]["token"].lower())
+
+        status, _ = call_wsgi("/relay", json.dumps({"callSid": "CA-RELAY-1"}).encode())
+        self.assertTrue(status.startswith("400"))
+
+        status, _ = call_wsgi("/relay", b"{not-json")
+        self.assertTrue(status.startswith("400"))
+
+        status, body = call_wsgi("/simulate/reset", json.dumps({"session": "CA-RELAY-1"}).encode())
+        self.assertEqual(status, "200 OK")
+        self.assertTrue(json.loads(body)["ok"])
+
+        with patch.dict(os.environ, {"PUBLIC_BASE_URL": "ftp://invalid.example"}, clear=True):
+            status, body = call_wsgi("/twiml")
+            self.assertEqual(status, "200 OK")
+            self.assertIn("<Gather", body)
+
+        captured = {}
+        env = {"PATH_INFO": "/simulate", "REQUEST_METHOD": "POST",
+               "CONTENT_LENGTH": "not-an-int", "wsgi.input": io.BytesIO(b"")}
+        b"".join(application(env, lambda s, h: captured.update(status=s)))
+        self.assertTrue(captured["status"].startswith("400"))
+
     def test_simulator_page_mobile_layout_and_404(self):
         status, body = call_wsgi("/", method="GET")
         self.assertEqual(status, "200 OK")
         self.assertIn("Kadai Call", body)
+        self.assertIn("ConversationRelay", body)
+        self.assertIn("DTMF 1", body)
         self.assertIn('name="viewport" content="width=device-width, initial-scale=1"', body)
         self.assertIn("min-height: 44px", body)
         self.assertIn("overflow-wrap: anywhere", body)

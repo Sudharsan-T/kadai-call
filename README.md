@@ -10,9 +10,9 @@ Small shop owners cannot always stop counter work to answer routine phone calls.
 
 * Understands simple English alongside common Tanglish and Hinglish expressions (for example `anna rendu kg arisi venum`, `paal irukka`, `bhaiya do packet doodh chahiye`, `mera udhaar bakaya kitna hai`).
 * Handles orders with confirmation and cancellation, stock and price checks, and pending udhaar lookups.
-* Serves a local browser simulator at `/` and JSON endpoint at `/simulate` so it can be tried without a Twilio account or phone number.
+* Serves a local browser simulator at `/`, session reset at `/simulate/reset`, and JSON endpoints at `/simulate` and `/relay` (ConversationRelay event simulator with DTMF & wire payload preview) so it can be tried with zero Twilio account or charges.
 * Exposes Twilio Gather webhooks at `/voice` and `/voice/handle`, returning valid `en-IN` TwiML.
-* Generates ConversationRelay TwiML at `/twiml` when `PUBLIC_BASE_URL` is set and includes a message handler in `app/twiml.py`.
+* Generates validated ConversationRelay TwiML at `/twiml` when `PUBLIC_BASE_URL` is a valid `http(s)`/`ws(s)` URL (falling back safely to Gather otherwise), includes RFC 6455 `ws_accept_key` helper and hardened `relay_reply` error handling in `app/twiml.py`.
 * Verifies Twilio HMAC SHA1 webhook signatures when `TWILIO_AUTH_TOKEN` is set.
 
 ## Tech used
@@ -47,9 +47,9 @@ python3 -m unittest discover -s tests -v
 
 ## Current status and limits
 
-* All 15 tests pass offline with zero external dependencies.
+* All 17 tests pass offline with zero external dependencies and zero Twilio charges.
 * Uses sample inventory and a sample udhaar book in `app/shop.py`, with sessions held in memory.
-* The Gather webhook route works over standard HTTP webhooks. The ConversationRelay WebSocket server itself is not implemented yet.
+* The Gather webhook route (`/voice`, `/voice/handle`) and ConversationRelay event simulator (`/relay`, plus TwiML + RFC 6455 `ws_accept_key` helper) work locally. A live public `wss://` WebSocket listener is not deployed yet (needs a public HTTPS host and Twilio promo code/number).
 * No live Twilio number or promo code has been connected in this checkout yet.
 
 ## Licence

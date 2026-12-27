@@ -5,35 +5,65 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kadai Call. Shop voice demo</title>
 <style>
+  * { box-sizing: border-box; }
   body { font-family: system-ui, sans-serif; margin: 0; background: #f6f3ec; color: #1d1a14; }
-  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 28px; margin: 8px 0 4px; }
-  p.sub { color: #5c5546; margin: 0 0 20px; }
-  #log { display: flex; flex-direction: column; gap: 10px; min-height: 240px; }
+  p.sub { color: #5c5546; margin: 0 0 14px; line-height: 1.45; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .pill { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbbf9f; background: #fff; }
+  #log { display: flex; flex-direction: column; gap: 10px; min-height: 220px; }
   .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; line-height: 1.45; overflow-wrap: anywhere; }
   .caller { background: #1d1a14; color: #fff; align-self: flex-end; }
   .shop { background: #fff; border: 1px solid #e3dccb; align-self: flex-start; }
-  .samples { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+  .err { background: #fff0f0; border: 1px solid #e6a8a8; color: #7a1c1c; align-self: center; max-width: 100%; }
+  .samples, .dtmf { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
   button { font: inherit; cursor: pointer; border-radius: 999px; border: 1px solid #cbbf9f;
-           background: #fff; padding: 10px 14px; min-height: 44px; }
+           background: #fff; padding: 10px 14px; min-height: 44px; color: #1d1a14; }
   button:hover { background: #f0e8d5; }
+  button.active { background: #1d1a14; color: #fff; border-color: #1d1a14; }
   form { display: flex; gap: 8px; }
   input { flex: 1; font: inherit; padding: 12px 14px; border-radius: 999px;
-          border: 1px solid #cbbf9f; }
+          border: 1px solid #cbbf9f; min-width: 0; }
   form button { background: #b3541e; color: #fff; border-color: #b3541e; padding: 12px 20px; }
+  details { margin-top: 16px; }
+  pre { background: #1d1a14; color: #f6f3ec; padding: 12px; border-radius: 12px;
+        overflow-x: auto; font-size: 12px; line-height: 1.45; }
 </style>
 </head>
 <body>
 <main>
   <h1>Kadai Call</h1>
-  <p class="sub">Call the shop. Talk like you talk at home. This page is the local demo.
-     The same brain answers a real Twilio call.</p>
+  <p class="sub">Call the shop. Talk like you talk at home. This page runs locally with zero Twilio charges.
+     The same brain powers <code>/voice</code> Gather webhooks and <code>/relay</code> ConversationRelay events.</p>
+
+  <div class="toolbar">
+    <button type="button" id="modeSim" class="active" onclick="setMode('sim')">Turn-by-turn (/simulate)</button>
+    <button type="button" id="modeRelay" onclick="setMode('relay')">ConversationRelay (/relay)</button>
+    <button type="button" onclick="resetCall()">New call</button>
+    <span class="pill" id="sessionLabel"></span>
+  </div>
+
   <div id="log"></div>
+
+  <div class="dtmf" aria-label="DTMF keypad">
+    <button type="button" onclick="sendDtmf('1')">DTMF 1: Order</button>
+    <button type="button" onclick="sendDtmf('2')">DTMF 2: Stock</button>
+    <button type="button" onclick="sendDtmf('3')">DTMF 3: Udhaar</button>
+    <button type="button" onclick="sendDtmf('9')">DTMF 9: Invalid</button>
+  </div>
+
   <div class="samples" id="samples"></div>
+
   <form id="form">
     <input id="text" placeholder="Type what the caller says" autocomplete="off">
     <button type="submit">Say it</button>
   </form>
+
+  <details open>
+    <summary>Latest JSON payload</summary>
+    <pre id="wire">Send a line or press a DTMF key to inspect the JSON.</pre>
+  </details>
 </main>
 <script>
 const samples = [
@@ -49,7 +79,26 @@ const samples = [
   "nandri"
 ];
 const log = document.getElementById("log");
-const session = "demo" + Math.random().toString(36).slice(2, 8);
+const wire = document.getElementById("wire");
+const sessionLabel = document.getElementById("sessionLabel");
+let mode = "sim";
+let session = newSessionId();
+
+function newSessionId() {
+  return "demo" + Math.random().toString(36).slice(2, 8);
+}
+
+function updateBadge() {
+  sessionLabel.textContent = "Session " + session + " · " + (mode === "sim" ? "Gather" : "Relay");
+}
+
+function setMode(next) {
+  mode = next;
+  document.getElementById("modeSim").classList.toggle("active", mode === "sim");
+  document.getElementById("modeRelay").classList.toggle("active", mode === "relay");
+  updateBadge();
+}
+
 function add(text, who) {
   const div = document.createElement("div");
   div.className = "msg " + who;
@@ -57,30 +106,75 @@ function add(text, who) {
   log.appendChild(div);
   div.scrollIntoView({behavior: "smooth"});
 }
+
+async function postJson(url, payload) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  wire.textContent = JSON.stringify({request: {url, payload}, status: res.status, body: data}, null, 2);
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
 async function say(text) {
   if (!text.trim()) return;
   add(text, "caller");
-  const res = await fetch("/simulate", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({session, text})
-  });
-  const data = await res.json();
-  add(data.reply, "shop");
+  try {
+    if (mode === "relay") {
+      const data = await postJson("/relay", {session, type: "prompt", voicePrompt: text});
+      const token = data.response && data.response.token;
+      add(token || "(no spoken reply)", "shop");
+    } else {
+      const data = await postJson("/simulate", {session, text});
+      add(data.reply, "shop");
+    }
+  } catch (err) {
+    add("Request failed: " + err.message, "err");
+  }
 }
+
+async function sendDtmf(digit) {
+  add("[DTMF " + digit + "]", "caller");
+  try {
+    const data = await postJson("/relay", {session, type: "dtmf", digit});
+    const token = data.response && data.response.token;
+    add(token || "(no spoken reply)", "shop");
+  } catch (err) {
+    add("DTMF failed: " + err.message, "err");
+  }
+}
+
+async function resetCall() {
+  try {
+    await postJson("/simulate/reset", {session});
+  } catch (_) {}
+  session = newSessionId();
+  log.innerHTML = "";
+  updateBadge();
+  add("Vanakkam. Namaste. Hello. Tap a sample line, press DTMF, or type your own.", "shop");
+}
+
 samples.forEach(s => {
   const b = document.createElement("button");
+  b.type = "button";
   b.textContent = s;
   b.onclick = () => say(s);
   document.getElementById("samples").appendChild(b);
 });
+
 document.getElementById("form").onsubmit = e => {
   e.preventDefault();
   const input = document.getElementById("text");
   say(input.value);
   input.value = "";
 };
-add("Vanakkam. Namaste. Hello. Tap a sample line or type your own.", "shop");
+
+updateBadge();
+add("Vanakkam. Namaste. Hello. Tap a sample line, press DTMF, or type your own.", "shop");
 </script>
 </body>
 </html>
