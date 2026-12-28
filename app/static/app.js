@@ -31,6 +31,7 @@
   const textInput = document.getElementById("text");
   const composerFeedback = document.getElementById("composerFeedback");
   const sendBtn = document.getElementById("sendBtn");
+  const runDemoBtn = document.getElementById("runDemoBtn");
   const resetBtn = document.getElementById("resetBtn");
   const keepCallBtn = document.getElementById("keepCallBtn");
   const confirmResetBtn = document.getElementById("confirmResetBtn");
@@ -45,8 +46,17 @@
   const ordersModeNote = document.getElementById("ordersModeNote");
   const orderCountPill = document.getElementById("orderCountPill");
   const samplesContainer = document.getElementById("samples");
+  const ledgerDetails = document.getElementById("ledgerDetails");
   const ledgerBody = document.getElementById("ledgerBody");
   const ledgerSummary = document.getElementById("ledgerSummary");
+  const twilioModePill = document.getElementById("twilioModePill");
+  const twilioSigPill = document.getElementById("twilioSigPill");
+  const statusTimeline = document.getElementById("statusTimeline");
+  const twimlTabGather = document.getElementById("twimlTabGather");
+  const twimlTabRelay = document.getElementById("twimlTabRelay");
+  const twimlPreviewTag = document.getElementById("twimlPreviewTag");
+  const copyTwimlBtn = document.getElementById("copyTwimlBtn");
+  const twimlXml = document.getElementById("twimlXml");
   const healthPill = document.getElementById("healthPill");
   const healthText = document.getElementById("healthText");
   const resetDialog = document.getElementById("resetDialog");
@@ -55,14 +65,18 @@
   let mode = "sim";
   let session = newSessionId();
   let busy = false;
+  let demoRunning = false;
   let lastActionKey = "";
   let lastActionAt = 0;
   let callerTurns = 0;
   let ordersByMode = { sim: [], relay: [] };
   let pendingByMode = { sim: {}, relay: {} };
+  let lastTrace = null;
+  let activeTwimlTab = "gather";
   let typingNode = null;
   let toastTimer = null;
   let copyTimer = null;
+  let copyXmlTimer = null;
 
   function prefersReducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -110,6 +124,7 @@
   function setBusy(nextBusy) {
     busy = nextBusy;
     sendBtn.disabled = nextBusy;
+    runDemoBtn.disabled = nextBusy;
     resetBtn.disabled = nextBusy;
     modeSim.disabled = nextBusy;
     modeRelay.disabled = nextBusy;
@@ -562,13 +577,137 @@
     updateBadge();
     addMessage(GREETING_TEXT, "shop", { route: "ready" });
     refreshCatalog();
+    refreshTwilioTrace();
     setBusy(false);
     showToast("New call started");
     textInput.focus();
   }
 
-  async function copyWirePayload() {
-    const value = wire.textContent || "";
+  function renderTwimlBox() {
+    if (!lastTrace) return;
+    const isRelay = activeTwimlTab === "relay";
+    twimlTabGather.classList.toggle("active", !isRelay);
+    twimlTabGather.setAttribute("aria-pressed", String(!isRelay));
+    twimlTabRelay.classList.toggle("active", isRelay);
+    twimlTabRelay.setAttribute("aria-pressed", String(isRelay));
+    const xml = isRelay ? lastTrace.relay_twiml : lastTrace.gather_twiml;
+    twimlXml.textContent = xml || "(empty TwiML)";
+    twimlPreviewTag.hidden = !(isRelay && lastTrace.relay_twiml_preview_only);
+  }
+
+  function renderTwilioTrace(data) {
+    lastTrace = data || null;
+    const isLive = Boolean(data && data.mode === "LIVE");
+    twilioModePill.textContent = isLive ? "LIVE · no calls placed" : "MOCK · no Twilio creds";
+    twilioModePill.classList.toggle("pill-olive", isLive);
+    twilioModePill.classList.toggle("pill-amber", !isLive);
+    twilioSigPill.textContent = (data && data.signature_enforced)
+      ? "Sig: HMAC-SHA1 enforced"
+      : "Sig: bypassed (mock)";
+
+    statusTimeline.textContent = "";
+    const events = Array.isArray(data && data.status_events) ? data.status_events : [];
+    if (events.length === 0) {
+      const emptyPill = document.createElement("span");
+      emptyPill.className = "pill";
+      emptyPill.textContent = "No status events yet — click Run 30s Demo";
+      statusTimeline.appendChild(emptyPill);
+    } else {
+      events.forEach(ev => {
+        const pill = document.createElement("span");
+        const isDone = ev.status === "completed";
+        pill.className = "pill " + (isDone ? "pill-olive" : "pill-amber");
+        pill.textContent = ev.status + " (" + ev.mode + ")";
+        statusTimeline.appendChild(pill);
+      });
+    }
+    renderTwimlBox();
+  }
+
+  async function refreshTwilioTrace() {
+    try {
+      const res = await fetch("/twilio/trace?callSid=" + encodeURIComponent(session));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      renderTwilioTrace(data);
+    } catch (_) {
+      twimlXml.textContent = "Could not load /twilio/trace.";
+    }
+  }
+
+  async function postMockStatus(status) {
+    try {
+      const res = await fetch("/voice/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ CallSid: session, CallStatus: status })
+      });
+      if (res.ok) {
+        await refreshTwilioTrace();
+      }
+    } catch (_) {
+      // Non-fatal in mock UI preview.
+    }
+  }
+
+  function waitMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, prefersReducedMotion() ? 40 : ms));
+  }
+
+  async function runGoldenDemo() {
+    if (busy || demoRunning) return;
+    demoRunning = true;
+    runDemoBtn.disabled = true;
+    try {
+      try {
+        await fetch("/simulate/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session })
+        });
+      } catch (_) {
+        // Proceed with a fresh demo call id.
+      }
+      session = newSessionId();
+      callerTurns = 0;
+      log.textContent = "";
+      ordersByMode = { sim: [], relay: [] };
+      pendingByMode = { sim: {}, relay: {} };
+      setMode("sim", { silent: true });
+      setComposerFeedback("");
+      resetWirePreview();
+      renderOrderSlip();
+      updateBadge();
+      if (ledgerDetails) ledgerDetails.open = true;
+      addMessage(GREETING_TEXT, "shop", { route: "ready" });
+
+      await postMockStatus("initiated");
+      await waitMs(180);
+      await postMockStatus("ringing");
+      await waitMs(180);
+      await postMockStatus("in-progress");
+
+      const demoLines = [
+        "anna rendu kg arisi venum",
+        "aama confirm",
+        "mera udhaar bakaya kitna hai",
+        "ravi"
+      ];
+      for (let i = 0; i < demoLines.length; i += 1) {
+        await say(demoLines[i], false);
+        await waitMs(280);
+      }
+
+      await postMockStatus("completed");
+      await refreshCatalog();
+      showToast("30s demo complete — order #101 noted, stock updated, status completed");
+    } finally {
+      demoRunning = false;
+      runDemoBtn.disabled = busy;
+    }
+  }
+
+  async function copyText(value, okMsg, failMsg, btn, defaultLabel, setTimer) {
     if (!value.trim()) return;
     let ok = false;
     try {
@@ -593,15 +732,38 @@
       }
     }
     if (ok) {
-      showToast("JSON payload copied");
-      clearTimeout(copyTimer);
-      copyWireBtn.textContent = "Copied";
-      copyTimer = setTimeout(() => {
-        copyWireBtn.textContent = "Copy JSON";
-      }, 1600);
+      showToast(okMsg);
+      btn.textContent = "Copied";
+      setTimer(setTimeout(() => {
+        btn.textContent = defaultLabel;
+      }, 1600));
     } else {
-      showToast("Could not copy JSON payload", true);
+      showToast(failMsg, true);
     }
+  }
+
+  async function copyWirePayload() {
+    clearTimeout(copyTimer);
+    await copyText(
+      wire.textContent || "",
+      "JSON payload copied",
+      "Could not copy JSON payload",
+      copyWireBtn,
+      "Copy JSON",
+      t => { copyTimer = t; }
+    );
+  }
+
+  async function copyTwimlXml() {
+    clearTimeout(copyXmlTimer);
+    await copyText(
+      twimlXml.textContent || "",
+      "TwiML XML copied",
+      "Could not copy TwiML XML",
+      copyTwimlBtn,
+      "Copy XML",
+      t => { copyXmlTimer = t; }
+    );
   }
 
   async function checkHealth() {
@@ -612,9 +774,9 @@
       if (data && data.ok) {
         healthPill.classList.remove("is-warn");
         if (data.conversation_relay_ready) {
-          healthText.textContent = data.demo_mode ? "Demo mode · Relay WS set" : "Live ready · Relay WS set";
+          healthText.textContent = data.demo_mode ? "MOCK · Relay WS set" : "LIVE · sig enforced";
         } else {
-          healthText.textContent = "Demo mode · Zero charges";
+          healthText.textContent = data.demo_mode ? "MOCK · no Twilio creds" : "LIVE · sig enforced";
         }
         return;
       }
@@ -665,7 +827,17 @@
     say("cancel");
   });
 
+  runDemoBtn.addEventListener("click", runGoldenDemo);
   resetBtn.addEventListener("click", requestResetCall);
+  twimlTabGather.addEventListener("click", () => {
+    activeTwimlTab = "gather";
+    renderTwimlBox();
+  });
+  twimlTabRelay.addEventListener("click", () => {
+    activeTwimlTab = "relay";
+    renderTwimlBox();
+  });
+  copyTwimlBtn.addEventListener("click", copyTwimlXml);
   keepCallBtn.addEventListener("click", closeResetDialog);
   confirmResetBtn.addEventListener("click", () => {
     if (resetDialog.open) resetDialog.close();
@@ -710,4 +882,5 @@
   addMessage(GREETING_TEXT, "shop", { route: "ready" });
   checkHealth();
   refreshCatalog();
+  refreshTwilioTrace();
 })();

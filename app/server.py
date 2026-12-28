@@ -7,11 +7,13 @@ Routes:
   GET  /favicon.svg       inline-safe app icon (also served on /favicon.ico)
   GET  /health            basic health check & demo/live mode status
   GET  /catalog           live sample inventory and udhaar book snapshot
+  GET  /twilio/trace      read-only TwiML, webhook flow, status events & MOCK/LIVE state
   POST /simulate          JSON in and out, same brain as the call
   POST /simulate/reset    clear one simulator session
   POST /relay             ConversationRelay JSON event test route (no paid WS needed)
   POST /voice             Twilio webhook, returns Gather TwiML
   POST /voice/handle      Twilio posts SpeechResult here, gets next TwiML
+  POST /voice/status      Twilio call status callback webhook (form or JSON in mock mode)
   POST /twiml             ConversationRelay TwiML when PUBLIC_BASE_URL is valid,
                           else the Gather route so the call still works
 
@@ -23,8 +25,9 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from .shop import Session, Shop
-from .twiml import (conversation_relay_twiml, gather_twiml, relay_reply,
-                    relay_ws_url, valid_twilio_signature, welcome_twiml)
+from .twiml import (CALL_STATUSES, WEBHOOK_FLOW, conversation_relay_twiml,
+                    gather_twiml, relay_reply, relay_ws_url,
+                    valid_twilio_signature, welcome_twiml)
 
 APP_DIR = Path(__file__).resolve().parent
 SIMULATOR = APP_DIR / "simulator.html"
@@ -46,10 +49,46 @@ FAVICON_SVG = (
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_SESSIONS = 500
+MAX_STATUS_EVENTS = 50
+PREVIEW_WS_URL = "wss://your-host.example/ws"
 JSON_TYPE = "application/json; charset=utf-8"
 
 SHOP = Shop()
 SESSIONS = {}
+STATUS_EVENTS = []
+
+
+def _record_status(call_sid, status, source, duration=""):
+    mode = "LIVE" if os.environ.get("TWILIO_AUTH_TOKEN") else "MOCK"
+    entry = {
+        "call_sid": call_sid,
+        "status": status,
+        "mode": mode,
+        "source": source,
+    }
+    if duration != "":
+        entry["duration"] = str(duration)
+    STATUS_EVENTS.append(entry)
+    if len(STATUS_EVENTS) > MAX_STATUS_EVENTS:
+        del STATUS_EVENTS[:-MAX_STATUS_EVENTS]
+    return entry
+
+
+def _verify_twilio_request(environ, method, path, params):
+    """Return True if signature check passes or no auth token is set."""
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    if not token:
+        return True
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    qs = environ.get("QUERY_STRING", "")
+    if method == "GET":
+        url = f"{base}{path}?{qs}" if qs else f"{base}{path}"
+        sig_params = {}
+    else:
+        url = base + path
+        sig_params = params
+    sig = environ.get("HTTP_X_TWILIO_SIGNATURE", "")
+    return valid_twilio_signature(token, url, sig_params, sig)
 
 
 def session_for(key):
@@ -120,7 +159,9 @@ def application(environ, start_response):
         token_set = bool(os.environ.get("TWILIO_AUTH_TOKEN"))
         return _send(start_response, json.dumps({
             "ok": True,
+            "mode": "LIVE" if token_set else "MOCK",
             "demo_mode": not token_set,
+            "live_calls_placed": False,
             "conversation_relay_ready": bool(ws),
             "twilio_signature_enforced": token_set,
         }), JSON_TYPE)
@@ -128,6 +169,28 @@ def application(environ, start_response):
     if path == "/catalog" and method == "GET":
         return _send(start_response, json.dumps(SHOP.catalog()), JSON_TYPE,
                      extra_headers=[("Cache-Control", "no-store")])
+
+    if path == "/twilio/trace" and method == "GET":
+        base = os.environ.get("PUBLIC_BASE_URL", "").strip()
+        ws = relay_ws_url(base)
+        token_set = bool(os.environ.get("TWILIO_AUTH_TOKEN"))
+        qs = parse_qs(environ.get("QUERY_STRING", ""))
+        filter_sid = qs.get("callSid", [""])[0].strip()
+        events = [e for e in STATUS_EVENTS if not filter_sid or e["call_sid"] == filter_sid]
+        relay_url = ws or PREVIEW_WS_URL
+        return _send(start_response, json.dumps({
+            "mode": "LIVE" if token_set else "MOCK",
+            "live_calls_placed": False,
+            "signature_enforced": token_set,
+            "public_base_url_configured": bool(ws),
+            "conversation_relay_ready": bool(ws),
+            "gather_twiml": welcome_twiml(),
+            "relay_twiml": conversation_relay_twiml(relay_url),
+            "relay_twiml_preview_only": not bool(ws),
+            "relay_ws_url": relay_url,
+            "webhook_flow": list(WEBHOOK_FLOW),
+            "status_events": events[-20:],
+        }), JSON_TYPE, extra_headers=[("Cache-Control", "no-store")])
 
     if path == "/simulate" and method == "POST":
         try:
@@ -150,6 +213,7 @@ def application(environ, start_response):
         key = str(data.get("session", "demo"))
         SESSIONS.pop("sim:" + key, None)
         SESSIONS.pop("relay:" + key, None)
+        STATUS_EVENTS[:] = [e for e in STATUS_EVENTS if e["call_sid"] != key]
         return _send(start_response, json.dumps({"ok": True, "session": key}),
                      JSON_TYPE)
 
@@ -173,17 +237,47 @@ def application(environ, start_response):
             "pending": session.pending,
         }), JSON_TYPE)
 
-    if path in ("/voice", "/voice/handle", "/twiml") and method in ("GET", "POST"):
-        source = environ.get("QUERY_STRING", "") if method == "GET" else raw.decode(errors="ignore")
-        params = {k: v[0] for k, v in parse_qs(source).items()}
-        token = os.environ.get("TWILIO_AUTH_TOKEN", "")
-        if token:  # only enforce when a real account token is configured
-            base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
-            url = base + path
-            sig = environ.get("HTTP_X_TWILIO_SIGNATURE", "")
-            if not valid_twilio_signature(token, url, params, sig):
-                return _send(start_response, "bad signature", "text/plain", "403 Forbidden")
-        session = session_for("call:" + params.get("CallSid", "local"))
+    if path in ("/voice", "/voice/handle", "/voice/status", "/twiml") and method in ("GET", "POST"):
+        ctype = environ.get("CONTENT_TYPE", "")
+        token_set = bool(os.environ.get("TWILIO_AUTH_TOKEN"))
+        if path == "/voice/status" and method == "POST" and not token_set and (
+            "application/json" in ctype or raw.lstrip().startswith(b"{")
+        ):
+            try:
+                params = _read_json(raw)
+            except (json.JSONDecodeError, ValueError):
+                return _send(start_response, json.dumps({"error": "bad json"}),
+                             JSON_TYPE, "400 Bad Request")
+        else:
+            source = environ.get("QUERY_STRING", "") if method == "GET" else raw.decode(errors="ignore")
+            params = {k: v[0] for k, v in parse_qs(source).items()}
+        if not _verify_twilio_request(environ, method, path, params):
+            return _send(start_response, "bad signature", "text/plain", "403 Forbidden")
+        call_sid = str(params.get("CallSid") or "local").strip() or "local"
+        if path == "/voice/status":
+            status_val = str(params.get("CallStatus") or "").strip().lower()
+            if status_val not in CALL_STATUSES:
+                return _send(start_response, json.dumps({
+                    "error": "invalid CallStatus",
+                    "allowed": list(CALL_STATUSES),
+                }), JSON_TYPE, "400 Bad Request")
+            duration = params.get("CallDuration", "")
+            entry = _record_status(
+                call_sid,
+                status_val,
+                "twilio-signed" if token_set else "mock-local",
+                duration=duration,
+            )
+            matching = [e for e in STATUS_EVENTS if e["call_sid"] == call_sid]
+            return _send(start_response, json.dumps({
+                "ok": True,
+                "call_sid": call_sid,
+                "status": entry["status"],
+                "mode": entry["mode"],
+                "source": entry["source"],
+                "events": matching[-20:],
+            }), JSON_TYPE)
+        session = session_for("call:" + call_sid)
         if path == "/voice":
             return _send(start_response, welcome_twiml())
         if path == "/twiml":

@@ -31,6 +31,12 @@
           <span class="status-dot" aria-hidden="true"></span>
           <span id="healthText">Checking local server…</span>
         </span>
+        <button type="button" id="runDemoBtn" class="btn-primary">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4"/>
+          </svg>
+          <span>Run 30s Demo</span>
+        </button>
         <button type="button" id="resetBtn">
           <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
@@ -46,8 +52,8 @@
     <section class="intro-band" aria-labelledby="pageHeading">
       <h1 class="intro-headline" id="pageHeading">Call the shop. Talk like you talk at home.</h1>
       <p class="intro-copy">
-        Runs locally with zero Twilio credentials or charges. The same shop brain drives
-        <code>/voice</code> Gather webhooks and <code>/relay</code> ConversationRelay events.
+        Runs locally with zero Twilio credentials and zero real calls or SMS. The same shop brain drives
+        <code>/voice</code> Gather webhooks, <code>/relay</code> ConversationRelay events, and <code>/voice/status</code> callbacks.
       </p>
     </section>
 
@@ -111,6 +117,65 @@
               <pre id="wire">Send a line or press a DTMF key to inspect the wire JSON.</pre>
             </div>
           </details>
+        </section>
+
+        <section class="card card-compact twilio-proof-card" id="twilioProofCard" aria-labelledby="twilioProofHeading">
+          <div class="card-header">
+            <div class="card-title-group">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <polyline points="9 12 11 14 15 10"/>
+              </svg>
+              <div>
+                <h2 class="card-title" id="twilioProofHeading">Twilio proof</h2>
+                <p class="card-subtitle">TwiML XML, webhook flow &amp; status callbacks</p>
+              </div>
+            </div>
+            <div class="proof-badges">
+              <span class="pill pill-amber" id="twilioModePill">MOCK</span>
+              <span class="pill" id="twilioSigPill">Sig: checking</span>
+            </div>
+          </div>
+          <div class="card-body proof-body">
+            <ol class="flow-strip" aria-label="Twilio webhook lifecycle">
+              <li class="flow-step">
+                <span class="flow-index">1. Webhook</span>
+                <span class="flow-route">POST /voice</span>
+                <span class="flow-note">Gather or Relay entry</span>
+              </li>
+              <li class="flow-step">
+                <span class="flow-index">2. TwiML</span>
+                <span class="flow-route">/voice/handle · /twiml</span>
+                <span class="flow-note">en-IN XML response</span>
+              </li>
+              <li class="flow-step">
+                <span class="flow-index">3. Status</span>
+                <span class="flow-route">POST /voice/status</span>
+                <span class="flow-note">Call lifecycle callback</span>
+              </li>
+            </ol>
+
+            <div class="status-timeline-wrap">
+              <p class="ledger-heading">Call status events (this session)</p>
+              <div class="status-timeline" id="statusTimeline" aria-live="polite">
+                <span class="pill">No status events yet — click Run 30s Demo</span>
+              </div>
+            </div>
+
+            <div class="twiml-box">
+              <div class="twiml-toolbar">
+                <div class="twiml-tabs" role="group" aria-label="TwiML preview type">
+                  <button type="button" class="twiml-tab active" id="twimlTabGather" data-twiml="gather" aria-pressed="true">Gather TwiML</button>
+                  <button type="button" class="twiml-tab" id="twimlTabRelay" data-twiml="relay" aria-pressed="false">Relay TwiML</button>
+                </div>
+                <div class="twiml-tools">
+                  <span class="twiml-preview-tag" id="twimlPreviewTag" hidden>preview only</span>
+                  <button type="button" class="wire-copy-btn" id="copyTwimlBtn">Copy XML</button>
+                </div>
+              </div>
+              <pre id="twimlXml">Loading live TwiML from /twilio/trace…</pre>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -207,7 +272,7 @@
         </section>
 
         <section class="card card-compact" aria-label="Live shop ledger">
-          <details class="ledger-details" id="ledgerDetails">
+          <details class="ledger-details" id="ledgerDetails" open>
             <summary>
               <span class="summary-left">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -241,7 +306,9 @@
         <code>/relay</code>
         <code>/catalog</code>
         <code>/voice</code>
+        <code>/voice/status</code>
         <code>/twiml</code>
+        <code>/twilio/trace</code>
         <code>/health</code>
       </div>
     </div>

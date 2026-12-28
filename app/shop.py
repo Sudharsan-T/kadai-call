@@ -54,11 +54,11 @@ def detect_lang(text):
 
 
 def find_item(text):
-    t = " " + text.lower() + " "
+    t = text.lower()
     best = None
     for name, (_, _, _, aliases) in ITEMS.items():
         for alias in aliases:
-            if f" {alias} " in t or f" {alias}," in t or t.strip().endswith(alias):
+            if re.search(rf"\b{re.escape(alias)}\b", t):
                 if best is None or len(alias) > len(best[1]):
                     best = (name, alias)
     return best[0] if best else None

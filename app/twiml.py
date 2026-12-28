@@ -23,6 +23,24 @@ _DTMF_MENU = {
     "2": "Which item stock should I check?",
     "3": "Whose udhaar should I check? Please say the name.",
 }
+CALL_STATUSES = (
+    "queued",
+    "initiated",
+    "ringing",
+    "in-progress",
+    "completed",
+    "busy",
+    "failed",
+    "no-answer",
+    "canceled",
+)
+WEBHOOK_FLOW = (
+    {"step": "1", "route": "POST /voice", "kind": "TwiML", "role": "Initial en-IN Gather prompt"},
+    {"step": "2", "route": "POST /voice/handle", "kind": "TwiML", "role": "SpeechResult turn loop"},
+    {"step": "3", "route": "POST /twiml", "kind": "TwiML", "role": "ConversationRelay WS (or Gather fallback)"},
+    {"step": "4", "route": "POST /relay", "kind": "JSON", "role": "ConversationRelay event simulator (setup/prompt/dtmf/error)"},
+    {"step": "5", "route": "POST /voice/status", "kind": "Callback", "role": "Twilio call lifecycle status callback"},
+)
 
 
 def _say(text):

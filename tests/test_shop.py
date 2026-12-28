@@ -11,8 +11,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
-from app.server import application
-from app.shop import Session, Shop
+from app.server import STATUS_EVENTS, application
+from app.shop import Session, Shop, find_item
 from app.twiml import (conversation_relay_twiml, gather_twiml, relay_reply,
                        relay_ws_url, valid_twilio_signature, ws_accept_key)
 
@@ -74,6 +74,14 @@ class ShopTest(unittest.TestCase):
         r2 = self.shop.reply(s2, "yes confirm")
         self.assertIn("10 kg rice", r2)
         self.assertEqual(self.shop.items["rice"][2], 10)
+
+    def test_find_item_punctuation_and_word_boundaries(self):
+        self.assertEqual(find_item("paal?"), "milk")
+        self.assertEqual(find_item("anna rendu kg arisi."), "rice")
+        self.assertEqual(find_item("milk!"), "milk")
+        self.assertEqual(find_item("tea powder evlo?"), "tea")
+        self.assertIsNone(find_item("myprice is high"))
+        self.assertIsNone(find_item("toil and trouble"))
 
 
 class TwimlTest(unittest.TestCase):
@@ -214,6 +222,83 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(status, "200 OK")
             self.assertIn("<Gather", body)
 
+            # GET Twilio signature includes query string in signed URL with empty params dict.
+            get_url = "https://shop.example.com/voice?CallSid=CA7"
+            get_sig = base64.b64encode(
+                hmac.new(token.encode(), get_url.encode(), hashlib.sha1).digest()
+            ).decode()
+            st_bad_get, _ = call_wsgi("/voice", method="GET", extra_headers={"QUERY_STRING": "CallSid=CA7"})
+            self.assertTrue(st_bad_get.startswith("403"))
+            st_ok_get, body_ok_get = call_wsgi(
+                "/voice",
+                method="GET",
+                extra_headers={"QUERY_STRING": "CallSid=CA7", "HTTP_X_TWILIO_SIGNATURE": get_sig},
+            )
+            self.assertEqual(st_ok_get, "200 OK")
+            self.assertIn("<Gather", body_ok_get)
+
+    def test_voice_status_callback_and_twilio_trace(self):
+        STATUS_EVENTS.clear()
+        with patch.dict(os.environ, {}, clear=True):
+            st_bad, _ = call_wsgi("/voice/status", b"CallSid=CA-ST-1&CallStatus=made-up")
+            self.assertTrue(st_bad.startswith("400"))
+
+            for s_val in ("initiated", "ringing", "in-progress"):
+                st, raw = call_wsgi("/voice/status", f"CallSid=CA-ST-1&CallStatus={s_val}".encode())
+                self.assertEqual(st, "200 OK")
+                data = json.loads(raw)
+                self.assertTrue(data["ok"])
+                self.assertEqual(data["mode"], "MOCK")
+                self.assertEqual(data["source"], "mock-local")
+
+            # JSON body accepted in mock mode for local simulator.
+            st_j, raw_j = call_wsgi(
+                "/voice/status",
+                json.dumps({"CallSid": "CA-ST-1", "CallStatus": "completed", "CallDuration": "18"}).encode(),
+                extra_headers={"CONTENT_TYPE": "application/json"},
+            )
+            self.assertEqual(st_j, "200 OK")
+            self.assertEqual([e["status"] for e in json.loads(raw_j)["events"]],
+                             ["initiated", "ringing", "in-progress", "completed"])
+
+            st_tr, tr_raw = call_wsgi("/twilio/trace", method="GET", extra_headers={"QUERY_STRING": "callSid=CA-ST-1"})
+            self.assertEqual(st_tr, "200 OK")
+            tr = json.loads(tr_raw)
+            self.assertEqual(tr["mode"], "MOCK")
+            self.assertFalse(tr["live_calls_placed"])
+            self.assertFalse(tr["signature_enforced"])
+            self.assertTrue(tr["relay_twiml_preview_only"])
+            self.assertEqual(len(tr["webhook_flow"]), 5)
+            self.assertEqual(len(tr["status_events"]), 4)
+            # Both TwiML documents must parse as valid XML.
+            ET.fromstring(tr["gather_twiml"])
+            ET.fromstring(tr["relay_twiml"])
+
+        token = "secret-never-leak"
+        with patch.dict(os.environ, {"TWILIO_AUTH_TOKEN": token, "PUBLIC_BASE_URL": "https://shop.example.com"}, clear=True):
+            st_403, _ = call_wsgi("/voice/status", b"CallSid=CA-ST-2&CallStatus=ringing")
+            self.assertTrue(st_403.startswith("403"))
+            url = "https://shop.example.com/voice/status"
+            sig = base64.b64encode(
+                hmac.new(token.encode(), (url + "CallSidCA-ST-2CallStatusringing").encode(), hashlib.sha1).digest()
+            ).decode()
+            st_200, raw_200 = call_wsgi(
+                "/voice/status",
+                b"CallSid=CA-ST-2&CallStatus=ringing",
+                extra_headers={"HTTP_X_TWILIO_SIGNATURE": sig},
+            )
+            self.assertEqual(st_200, "200 OK")
+            self.assertEqual(json.loads(raw_200)["mode"], "LIVE")
+            self.assertEqual(json.loads(raw_200)["source"], "twilio-signed")
+
+            _, tr_live_raw = call_wsgi("/twilio/trace", method="GET", extra_headers={"QUERY_STRING": "callSid=CA-ST-2"})
+            self.assertNotIn(token, tr_live_raw)
+            tr_live = json.loads(tr_live_raw)
+            self.assertEqual(tr_live["mode"], "LIVE")
+            self.assertFalse(tr_live["relay_twiml_preview_only"])
+            self.assertTrue(tr_live["signature_enforced"])
+            self.assertIn("wss://shop.example.com/ws", tr_live["relay_twiml"])
+
     def test_relay_endpoint_reset_and_error_paths(self):
         status, body = call_wsgi("/relay", json.dumps({
             "callSid": "CA-RELAY-1", "type": "setup"
@@ -259,6 +344,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, "200 OK")
         self.assertIn("Kadai Call", body)
         self.assertIn("DTMF 1", body)
+        self.assertIn("Run 30s Demo", body)
+        self.assertIn("Twilio proof", body)
+        self.assertIn("/voice/status", body)
+        self.assertIn("/twilio/trace", body)
+        self.assertIn('id="ledgerDetails" open', body)
         self.assertIn('name="viewport" content="width=device-width, initial-scale=1"', body)
         self.assertIn('/static/styles.css', body)
         self.assertIn('/static/app.js', body)
@@ -276,10 +366,26 @@ class ServerTest(unittest.TestCase):
         self.assertIn("min-height: 44px", css)
         self.assertIn("overflow-wrap: anywhere", css)
         self.assertNotIn("gradient(", css)
+        # Strict warm-paper palette: no purple or blue hex/named colors (strip comments first).
+        import re
+        css_code = re.sub(r"/\*.*?\*/", "", css, flags=re.S).lower()
+        for banned in ("purple", "indigo", "violet", "royalblue", "dodgerblue", "slateblue", "cornflowerblue", "rebeccapurple"):
+            self.assertNotIn(banned, css_code)
+        for hx in re.findall(r"#([0-9a-f]{3,6})\b", css_code):
+            if len(hx) == 3:
+                r, g, b = (int(c * 2, 16) for c in hx)
+            elif len(hx) == 6:
+                r, g, b = int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+            else:
+                continue
+            self.assertFalse(b > r + 20 and b > g + 20, f"blue/purple hex found: #{hx}")
 
         st_js, js = call_wsgi("/static/app.js", method="GET")
         self.assertEqual(st_js, "200 OK")
         self.assertIn('"use strict"', js)
+        self.assertNotIn("innerHTML", js)
+        self.assertIn("/twilio/trace", js)
+        self.assertIn("/voice/status", js)
 
         st_fav, fav = call_wsgi("/favicon.svg", method="GET")
         self.assertEqual(st_fav, "200 OK")
