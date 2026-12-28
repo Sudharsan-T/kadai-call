@@ -7,4 +7,7 @@ __pycache__/
 .pytest_cache/
 node_modules/
 *.zip
+*.key
+*.pem
+*.log
 .DS_Store

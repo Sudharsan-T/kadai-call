@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f0e4">
-  <title>Kadai Call — Local Shop Voice Simulator</title>
+  <meta name="theme-color" content="#fffdf5">
+  <title>Kadai Call — Kirana Voice Counter &amp; Twilio Simulator</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/static/styles.css">
   <script defer src="/static/app.js"></script>
@@ -16,13 +16,13 @@
     <div class="header-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.79.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.43-1.2a2 2 0 0 1 2.11-.45c.86.3 1.75.51 2.65.63A2 2 0 0 1 22 16.92z"/>
           </svg>
         </div>
         <div class="brand-text">
           <p class="brand-title">Kadai Call</p>
-          <p class="brand-kicker">Kirana voice counter · offline demo</p>
+          <p class="brand-kicker">KIRANA VOICE COUNTER · ZERO-CRED DEMO</p>
         </div>
       </div>
 
@@ -31,14 +31,14 @@
           <span class="status-dot" aria-hidden="true"></span>
           <span id="healthText">Checking local server…</span>
         </span>
-        <button type="button" id="runDemoBtn" class="btn-primary">
+        <button type="button" id="runDemoBtn" class="btn-yellow">
           <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <polygon points="6 4 20 12 6 20 6 4"/>
           </svg>
           <span>Run 30s Demo</span>
         </button>
-        <button type="button" id="resetBtn">
-          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="resetBtn" class="btn-white">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
             <path d="M3 3v5h5"/>
           </svg>
@@ -49,17 +49,136 @@
   </header>
 
   <main class="workspace" id="main">
-    <section class="intro-band" aria-labelledby="pageHeading">
-      <h1 class="intro-headline" id="pageHeading">Call the shop. Talk like you talk at home.</h1>
-      <p class="intro-copy">
-        Runs locally with zero Twilio credentials and zero real calls or SMS. The same shop brain drives
-        <code>/voice</code> Gather webhooks, <code>/relay</code> ConversationRelay events, and <code>/voice/status</code> callbacks.
+    <!-- Hero + Segmented Stepper -->
+    <section class="hero-card stagger-1" id="heroSection" aria-labelledby="pageHeading">
+      <div class="hero-top">
+        <div class="hero-eyebrows">
+          <span class="badge-pill badge-yellow">VOICE AI · EN / TANGLISH / HINGLISH</span>
+          <span class="badge-pill badge-peach" id="heroModeBadge">MOCK · ZERO LIVE CALLS</span>
+          <span class="badge-pill badge-mint">STDLIB ONLY · 0 DEPS</span>
+        </div>
+        <span class="micro-label">TWILIO VOICE AI HACKATHON · PROTOTYPE</span>
+      </div>
+
+      <h1 class="hero-title" id="pageHeading">Call the shop. Talk like you talk at home.</h1>
+      <p class="hero-hook">
+        One Python shop brain answers everyday kirana orders, live stock checks, and udhaar balances across
+        <code>/voice</code> Gather webhooks, <code>/relay</code> ConversationRelay events, and <code>/voice/status</code> callbacks —
+        with zero API keys required to try it right now.
       </p>
+
+      <nav class="stepper" id="sectionStepper" aria-label="Workspace sections">
+        <button type="button" class="step-btn active" data-target="flowCenterpiece" aria-current="step">
+          <span class="step-num">01</span>
+          <span class="step-text">Call Flow</span>
+        </button>
+        <button type="button" class="step-btn" data-target="simulatorStage">
+          <span class="step-num">02</span>
+          <span class="step-text">Live Counter</span>
+        </button>
+        <button type="button" class="step-btn" data-target="twilioProofCard">
+          <span class="step-num">03</span>
+          <span class="step-text">Twilio Proof</span>
+        </button>
+        <button type="button" class="step-btn" data-target="whySection">
+          <span class="step-num">04</span>
+          <span class="step-text">Why &amp; Paths</span>
+        </button>
+      </nav>
     </section>
 
-    <div class="stage-grid">
+    <!-- Signature Interactive Visual Centerpiece -->
+    <section class="neo-card centerpiece-card stagger-2" id="flowCenterpiece" aria-labelledby="flowHeading">
+      <div class="centerpiece-head">
+        <div class="centerpiece-title-wrap">
+          <span class="micro-label">INTERACTIVE TRACE · CLICK ANY NODE OR USE ← / →</span>
+          <h2 class="section-title" id="flowHeading">How One Call Moves Through the Shop</h2>
+        </div>
+        <div class="centerpiece-controls">
+          <span class="badge-pill badge-white" id="traceStepPill">STEP 1 / 5</span>
+          <button type="button" class="btn-chip" id="traceAutoBtn" aria-pressed="false">Auto-play</button>
+        </div>
+      </div>
+
+      <div class="trace-track" id="traceTrack" role="group" aria-label="Interactive call pipeline nodes">
+        <button type="button" class="trace-node active" data-node="0" aria-pressed="true">
+          <span class="node-top">
+            <span class="node-num">01</span>
+            <span class="node-route">POST /voice</span>
+          </span>
+          <span class="node-title">Incoming Call</span>
+          <span class="node-sub">Twilio en-IN webhook hits counter</span>
+        </button>
+
+        <span class="trace-arrow" aria-hidden="true">→</span>
+
+        <button type="button" class="trace-node" data-node="1" aria-pressed="false">
+          <span class="node-top">
+            <span class="node-num">02</span>
+            <span class="node-route">HMAC-SHA1</span>
+          </span>
+          <span class="node-title">Signature Gate</span>
+          <span class="node-sub">Fail-closed check in LIVE mode</span>
+        </button>
+
+        <span class="trace-arrow" aria-hidden="true">→</span>
+
+        <button type="button" class="trace-node" data-node="2" aria-pressed="false">
+          <span class="node-top">
+            <span class="node-num">03</span>
+            <span class="node-route">app/shop.py</span>
+          </span>
+          <span class="node-title">Language Brain</span>
+          <span class="node-sub">EN · Tanglish · Hinglish parser</span>
+        </button>
+
+        <span class="trace-arrow" aria-hidden="true">→</span>
+
+        <button type="button" class="trace-node" data-node="3" aria-pressed="false">
+          <span class="node-top">
+            <span class="node-num">04</span>
+            <span class="node-route">Shop.reply</span>
+          </span>
+          <span class="node-title">Stock &amp; Udhaar</span>
+          <span class="node-sub">Qty guard &amp; confirm re-check</span>
+        </button>
+
+        <span class="trace-arrow" aria-hidden="true">→</span>
+
+        <button type="button" class="trace-node" data-node="4" aria-pressed="false">
+          <span class="node-top">
+            <span class="node-num">05</span>
+            <span class="node-route">TwiML / JSON</span>
+          </span>
+          <span class="node-title">Reply &amp; Status</span>
+          <span class="node-sub">XML loop + lifecycle callback</span>
+        </button>
+      </div>
+
+      <div class="trace-caption" id="traceCaption" role="region" aria-live="polite" aria-label="Selected step details">
+        <div class="caption-main">
+          <div class="caption-meta">
+            <span class="badge-pill badge-yellow" id="traceCaptionTag">STEP 01 · ENTRY</span>
+            <code class="caption-route" id="traceCaptionRoute">POST /voice · POST /twiml</code>
+          </div>
+          <h3 class="caption-heading" id="traceCaptionTitle">Caller dials the shop number</h3>
+          <p class="caption-text" id="traceCaptionText">
+            Twilio posts call metadata to /voice (Gather) or /twiml (ConversationRelay). In local MOCK mode, the simulator mirrors the exact same turn loop with zero paid calls.
+          </p>
+          <pre class="caption-sample" id="traceCaptionSample">POST /voice
+CallSid=demo_01  →  &lt;Gather input="speech" language="en-IN" action="/voice/handle"&gt;</pre>
+        </div>
+        <div class="caption-nav">
+          <button type="button" class="btn-white" id="tracePrevBtn" aria-label="Previous call flow step">← Back</button>
+          <button type="button" class="btn-yellow" id="traceNextBtn" aria-label="Next call flow step">Next →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Simulator Stage (Core flows preserved 1:1) -->
+    <div class="stage-grid stagger-3" id="simulatorStage">
       <div class="column">
-        <section class="card" aria-label="Active call simulator">
+        <section class="neo-card" aria-label="Active call simulator">
           <div class="call-controls">
             <div class="mode-group" role="group" aria-label="Call routing mode">
               <button type="button" id="modeSim" class="mode-btn active" data-mode="sim" aria-pressed="true">Gather (/simulate)</button>
@@ -76,9 +195,9 @@
             <form id="form" novalidate>
               <label for="text" class="sr-only">Type what the caller says</label>
               <input id="text" name="text" type="text" placeholder="Type in English, Tanglish, or Hinglish…" autocomplete="off" enterkeyhint="send" aria-describedby="composerFeedback">
-              <button type="submit" id="sendBtn" class="btn-primary">
+              <button type="submit" id="sendBtn" class="btn-yellow">
                 <span>Say it</span>
-                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M22 2 11 13"/>
                   <path d="M22 2 15 22l-4-9-9-4 20-7z"/>
                 </svg>
@@ -96,15 +215,15 @@
           <details class="wire-details" open>
             <summary>
               <span class="summary-left">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="16 18 22 12 16 6"/>
                   <polyline points="8 6 2 12 8 18"/>
                 </svg>
                 <span>Latest JSON payload</span>
               </span>
               <span class="summary-right">
-                <span id="wireStatus">Waiting</span>
-                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <span class="micro-pill" id="wireStatus">Waiting</span>
+                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
               </span>
@@ -119,10 +238,10 @@
           </details>
         </section>
 
-        <section class="card card-compact twilio-proof-card" id="twilioProofCard" aria-labelledby="twilioProofHeading">
+        <section class="neo-card card-compact twilio-proof-card" id="twilioProofCard" aria-labelledby="twilioProofHeading">
           <div class="card-header">
             <div class="card-title-group">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 <polyline points="9 12 11 14 15 10"/>
               </svg>
@@ -132,24 +251,24 @@
               </div>
             </div>
             <div class="proof-badges">
-              <span class="pill pill-amber" id="twilioModePill">MOCK</span>
+              <span class="pill pill-coral" id="twilioModePill">MOCK</span>
               <span class="pill" id="twilioSigPill">Sig: checking</span>
             </div>
           </div>
           <div class="card-body proof-body">
             <ol class="flow-strip" aria-label="Twilio webhook lifecycle">
               <li class="flow-step">
-                <span class="flow-index">1. Webhook</span>
+                <span class="flow-index">1. WEBHOOK</span>
                 <span class="flow-route">POST /voice</span>
                 <span class="flow-note">Gather or Relay entry</span>
               </li>
               <li class="flow-step">
-                <span class="flow-index">2. TwiML</span>
+                <span class="flow-index">2. TWIML</span>
                 <span class="flow-route">/voice/handle · /twiml</span>
                 <span class="flow-note">en-IN XML response</span>
               </li>
               <li class="flow-step">
-                <span class="flow-index">3. Status</span>
+                <span class="flow-index">3. STATUS</span>
                 <span class="flow-route">POST /voice/status</span>
                 <span class="flow-note">Call lifecycle callback</span>
               </li>
@@ -180,10 +299,10 @@
       </div>
 
       <aside class="column" aria-label="Shop counter controls">
-        <section class="card card-compact" aria-labelledby="ordersHeading">
+        <section class="neo-card card-compact" aria-labelledby="ordersHeading">
           <div class="card-header">
             <div class="card-title-group">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
                 <path d="M8 7h8"/>
                 <path d="M8 11h8"/>
@@ -204,8 +323,8 @@
               </div>
               <div class="pending-detail" id="pendingDetail"></div>
               <div class="pending-actions">
-                <button type="button" class="btn-primary" id="confirmPendingBtn">Confirm order</button>
-                <button type="button" class="btn-amber" id="cancelPendingBtn">Cancel</button>
+                <button type="button" class="btn-mint" id="confirmPendingBtn">Confirm order</button>
+                <button type="button" class="btn-coral-soft" id="cancelPendingBtn">Cancel</button>
               </div>
             </div>
             <div id="ordersContainer">
@@ -214,17 +333,17 @@
           </div>
         </section>
 
-        <section class="card card-compact" aria-labelledby="dtmfHeading">
+        <section class="neo-card card-compact" aria-labelledby="dtmfHeading">
           <div class="card-header">
             <div class="card-title-group">
               <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="6" cy="5" r="1.7"/>
-                <circle cx="12" cy="5" r="1.7"/>
-                <circle cx="18" cy="5" r="1.7"/>
-                <circle cx="6" cy="11.5" r="1.7"/>
-                <circle cx="12" cy="11.5" r="1.7"/>
-                <circle cx="18" cy="11.5" r="1.7"/>
-                <circle cx="12" cy="18" r="1.7"/>
+                <circle cx="6" cy="5" r="1.9"/>
+                <circle cx="12" cy="5" r="1.9"/>
+                <circle cx="18" cy="5" r="1.9"/>
+                <circle cx="6" cy="11.5" r="1.9"/>
+                <circle cx="12" cy="11.5" r="1.9"/>
+                <circle cx="18" cy="11.5" r="1.9"/>
+                <circle cx="12" cy="18" r="1.9"/>
               </svg>
               <div>
                 <h2 class="card-title" id="dtmfHeading">DTMF keypad</h2>
@@ -254,10 +373,10 @@
           </div>
         </section>
 
-        <section class="card card-compact" aria-labelledby="samplesHeading">
+        <section class="neo-card card-compact" aria-labelledby="samplesHeading">
           <div class="card-header">
             <div class="card-title-group">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
               <div>
@@ -271,19 +390,19 @@
           </div>
         </section>
 
-        <section class="card card-compact" aria-label="Live shop ledger">
+        <section class="neo-card card-compact" aria-label="Live shop ledger">
           <details class="ledger-details" id="ledgerDetails" open>
             <summary>
               <span class="summary-left">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
                   <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
                 </svg>
                 <span>Shop ledger</span>
               </span>
               <span class="summary-right">
-                <span id="ledgerSummary">Stock &amp; udhaar</span>
-                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <span class="micro-pill" id="ledgerSummary">Stock &amp; udhaar</span>
+                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
               </span>
@@ -295,6 +414,61 @@
         </section>
       </aside>
     </div>
+
+    <!-- Why It Matters Card -->
+    <section class="neo-card why-card stagger-4" id="whySection" aria-labelledby="whyHeading">
+      <div class="why-head">
+        <span class="badge-pill badge-peach">WHY IT MATTERS</span>
+        <h2 class="section-title" id="whyHeading">Built for how real kirana counters actually work</h2>
+      </div>
+      <div class="why-grid">
+        <article class="why-item">
+          <span class="why-kicker">01 · CODE-SWITCHED</span>
+          <h3>Zero robotic IVR trees</h3>
+          <p>Callers mix Tamil, Hindi, and English in one sentence — <code>"anna rendu kg arisi venum"</code> works straight out of the box.</p>
+        </article>
+        <article class="why-item">
+          <span class="why-kicker">02 · SAFE MATH</span>
+          <h3>Confirm-time stock guards</h3>
+          <p>Word-boundary matching blocks false hits, rejects zero or negative quantities, and re-checks inventory before writing Order #101.</p>
+        </article>
+        <article class="why-item">
+          <span class="why-kicker">03 · HONEST PROOF</span>
+          <h3>MOCK vs LIVE in plain sight</h3>
+          <p>Every local run exposes real Twilio XML, signature status, and lifecycle callbacks while clearly labelling preview-only WebSocket config.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Decision Paths -->
+    <section class="paths-section stagger-5" id="pathsSection" aria-labelledby="pathsHeading">
+      <div class="paths-head">
+        <span class="micro-label">DECISION PATHS · PICK HOW TO TEST</span>
+        <h2 class="section-title" id="pathsHeading">Three routes, one shop brain</h2>
+      </div>
+      <div class="paths-grid">
+        <article class="neo-card path-card">
+          <span class="badge-pill badge-mint">SAFE DEFAULT</span>
+          <h3 class="path-title">Gather Webhook</h3>
+          <p class="path-copy">Plain HTTPS <code>POST /voice</code> → <code>/voice/handle</code> returning <code>en-IN</code> speech TwiML. Best for instant zero-WS deployments.</p>
+          <button type="button" class="btn-mint path-btn" id="pathGatherBtn">Use Gather mode →</button>
+        </article>
+
+        <article class="neo-card path-card">
+          <span class="badge-pill badge-yellow">LOW LATENCY</span>
+          <h3 class="path-title">ConversationRelay</h3>
+          <p class="path-copy">Streams <code>setup</code>, <code>prompt</code>, <code>dtmf</code>, <code>interrupt</code>, and <code>error</code> events through <code>/relay</code> with RFC 6455 WS readiness.</p>
+          <button type="button" class="btn-yellow path-btn" id="pathRelayBtn">Use Relay mode →</button>
+        </article>
+
+        <article class="neo-card path-card">
+          <span class="badge-pill badge-coral">JUDGE &lt;30S</span>
+          <h3 class="path-title">One-Click Golden Flow</h3>
+          <p class="path-copy">Replays a full Tanglish order, decrements rice <strong>40 → 38 kg</strong>, checks Ravi's udhaar, and fires <code>/voice/status</code> pills live.</p>
+          <button type="button" class="btn-coral path-btn" id="pathDemoBtn">Run 30s Demo →</button>
+        </article>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer" role="contentinfo">
@@ -321,8 +495,8 @@
         Starting a new call clears this transcript, the wire payload preview, and both Gather and Relay session order slips.
       </p>
       <div class="dialog-actions">
-        <button type="button" id="keepCallBtn">Keep call</button>
-        <button type="button" class="btn-danger" id="confirmResetBtn">Start new call</button>
+        <button type="button" class="btn-white" id="keepCallBtn">Keep call</button>
+        <button type="button" class="btn-coral" id="confirmResetBtn">Start new call</button>
       </div>
     </div>
   </dialog>

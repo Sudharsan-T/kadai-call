@@ -21,8 +21,13 @@ Run: python3 -m app.server   then open http://localhost:8000
 """
 import json
 import os
+import re
+import sys
+import threading
+import time
+from collections import deque
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlparse
 
 from .shop import Session, Shop
 from .twiml import (CALL_STATUSES, WEBHOOK_FLOW, conversation_relay_twiml,
@@ -38,24 +43,160 @@ STATIC_ASSETS = {
 }
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-    '<rect width="32" height="32" rx="8" fill="#3f5429"/>'
-    '<path d="M22.4 19.6v2.2a1.5 1.5 0 0 1-1.6 1.5 14.9 14.9 0 0 1-6.5-2.3 '
-    '14.6 14.6 0 0 1-4.5-4.5 14.9 14.9 0 0 1-2.3-6.5A1.5 1.5 0 0 1 9 8.4h2.2'
-    'a1.5 1.5 0 0 1 1.5 1.3c.1.7.3 1.3.5 2a1.5 1.5 0 0 1-.3 1.6l-1 .9a12 12 0 '
-    '0 0 4.5 4.5l.9-1a1.5 1.5 0 0 1 1.6-.3c.6.2 1.3.4 2 .5a1.5 1.5 0 0 1 1.5 '
-    '1.7z" fill="none" stroke="#fffcf5" stroke-width="1.9" '
+    '<rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#ffe866" stroke="#111111" stroke-width="2.5"/>'
+    '<path d="M21.4 19.2v2a1.4 1.4 0 0 1-1.5 1.4 13.5 13.5 0 0 1-5.9-2.1 '
+    '13.3 13.3 0 0 1-4.1-4.1 13.5 13.5 0 0 1-2.1-5.9A1.4 1.4 0 0 1 9.2 9h2'
+    'a1.4 1.4 0 0 1 1.4 1.2c.1.6.2 1.2.4 1.8a1.4 1.4 0 0 1-.3 1.5l-.9.8a11 11 0 '
+    '0 0 4.1 4.1l.8-.9a1.4 1.4 0 0 1 1.5-.3c.6.2 1.2.3 1.8.4a1.4 1.4 0 0 1 1.4 '
+    '1.6z" fill="none" stroke="#111111" stroke-width="2" '
     'stroke-linecap="round" stroke-linejoin="round"/></svg>'
 )
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_SESSIONS = 500
 MAX_STATUS_EVENTS = 50
+MAX_ID_LEN = 80
+MAX_TEXT_LEN = 1000
+RATE_LIMIT_WINDOW_SEC = 60
+RATE_LIMIT_DEFAULT_MAX = 120
+MAX_RATE_KEYS = 2000
 PREVIEW_WS_URL = "wss://your-host.example/ws"
 JSON_TYPE = "application/json; charset=utf-8"
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "object-src 'none'"
+)
+
+RATE_LIMITED_PATHS = frozenset({
+    "/catalog",
+    "/twilio/trace",
+    "/simulate",
+    "/simulate/reset",
+    "/relay",
+    "/voice",
+    "/voice/handle",
+    "/voice/status",
+    "/twiml",
+})
+
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_DURATION_RE = re.compile(r"^\d{1,7}(?:\.\d{1,3})?$")
 
 SHOP = Shop()
 SESSIONS = {}
 STATUS_EVENTS = []
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = {}
+
+
+def _clean_id(value, default="local"):
+    raw = _CTRL_RE.sub("", str(value or "")).strip()
+    if not raw:
+        return default
+    return raw[:MAX_ID_LEN]
+
+
+def _clean_text(value):
+    raw = str(value or "")
+    return raw[:MAX_TEXT_LEN]
+
+
+def _mask_sid(call_sid):
+    if len(call_sid) <= 6:
+        return "***"
+    return "***" + call_sid[-6:]
+
+
+def _allowed_origins():
+    raw = os.environ.get("ALLOWED_ORIGINS", "")
+    return {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+
+
+def _is_https_request(environ):
+    if (environ.get("wsgi.url_scheme") or "").lower() == "https":
+        return True
+    if (environ.get("HTTP_X_FORWARDED_PROTO") or "").split(",")[0].strip().lower() == "https":
+        return True
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip().lower()
+    return base.startswith("https://")
+
+
+def _security_headers(environ):
+    headers = [
+        ("Content-Security-Policy", CSP_POLICY),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+        ("Referrer-Policy", "strict-origin-when-cross-origin"),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
+        ("Cross-Origin-Opener-Policy", "same-origin"),
+        ("Cross-Origin-Resource-Policy", "same-origin"),
+    ]
+    if _is_https_request(environ):
+        headers.append(("Strict-Transport-Security", "max-age=31536000; includeSubDomains"))
+    return headers
+
+
+def _cors_headers(environ):
+    origin = (environ.get("HTTP_ORIGIN") or "").strip().rstrip("/")
+    if not origin:
+        return []
+    allowed = _allowed_origins()
+    if origin in allowed:
+        return [
+            ("Access-Control-Allow-Origin", origin),
+            ("Vary", "Origin"),
+            ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
+            ("Access-Control-Allow-Headers", "Content-Type, X-Twilio-Signature"),
+            ("Access-Control-Max-Age", "600"),
+        ]
+    return []
+
+
+def _rate_limit_max():
+    raw = os.environ.get("RATE_LIMIT_MAX", "").strip()
+    if raw.isdigit():
+        return max(1, int(raw))
+    return RATE_LIMIT_DEFAULT_MAX
+
+
+def _client_ip(environ):
+    return _clean_id(environ.get("REMOTE_ADDR") or "local", default="local")
+
+
+def _check_rate_limit(key, max_requests=None, window_sec=RATE_LIMIT_WINDOW_SEC, now=None):
+    """Return (allowed, retry_after_seconds)."""
+    limit = _rate_limit_max() if max_requests is None else max(1, int(max_requests))
+    ts = time.monotonic() if now is None else now
+    cutoff = ts - window_sec
+    with _RATE_LOCK:
+        bucket = _RATE_BUCKETS.get(key)
+        if bucket is None:
+            if len(_RATE_BUCKETS) >= MAX_RATE_KEYS:
+                _RATE_BUCKETS.pop(next(iter(_RATE_BUCKETS)))
+            bucket = deque()
+            _RATE_BUCKETS[key] = bucket
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            retry_after = max(1, int(window_sec - (ts - bucket[0])) + 1)
+            return False, retry_after
+        bucket.append(ts)
+        return True, 0
+
+
+def reset_rate_limits():
+    """Clear in-memory rate limit buckets (used by tests)."""
+    with _RATE_LOCK:
+        _RATE_BUCKETS.clear()
 
 
 def _record_status(call_sid, status, source, duration=""):
@@ -66,8 +207,9 @@ def _record_status(call_sid, status, source, duration=""):
         "mode": mode,
         "source": source,
     }
-    if duration != "":
-        entry["duration"] = str(duration)
+    clean_dur = str(duration or "").strip()
+    if clean_dur and _DURATION_RE.match(clean_dur):
+        entry["duration"] = clean_dur
     STATUS_EVENTS.append(entry)
     if len(STATUS_EVENTS) > MAX_STATUS_EVENTS:
         del STATUS_EVENTS[:-MAX_STATUS_EVENTS]
@@ -75,11 +217,17 @@ def _record_status(call_sid, status, source, duration=""):
 
 
 def _verify_twilio_request(environ, method, path, params):
-    """Return True if signature check passes or no auth token is set."""
+    """Return True if signature check passes or no auth token is set.
+
+    Fails closed when TWILIO_AUTH_TOKEN is configured without a valid PUBLIC_BASE_URL.
+    """
     token = os.environ.get("TWILIO_AUTH_TOKEN", "")
     if not token:
         return True
-    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    parsed = urlparse(base)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
     qs = environ.get("QUERY_STRING", "")
     if method == "GET":
         url = f"{base}{path}?{qs}" if qs else f"{base}{path}"
@@ -92,16 +240,24 @@ def _verify_twilio_request(environ, method, path, params):
 
 
 def session_for(key):
-    clean = key or "local"
+    clean = _clean_id(key, default="local")
     if clean not in SESSIONS and len(SESSIONS) >= MAX_SESSIONS:
         SESSIONS.pop(next(iter(SESSIONS)))
     return SESSIONS.setdefault(clean, Session())
 
 
 def _send(start_response, body, content_type="text/xml; charset=utf-8",
-          status="200 OK", extra_headers=None):
+          status="200 OK", extra_headers=None, environ=None):
     data = body.encode("utf-8") if isinstance(body, str) else body
-    headers = [("Content-Type", content_type), ("Content-Length", str(len(data)))]
+    headers = [
+        ("Content-Type", content_type),
+        ("Content-Length", str(len(data))),
+    ]
+    if environ is not None:
+        headers.extend(_security_headers(environ))
+        headers.extend(_cors_headers(environ))
+    else:
+        headers.extend(_security_headers({}))
     if extra_headers:
         headers.extend(extra_headers)
     start_response(status, headers)
@@ -127,31 +283,52 @@ def _read_json(raw):
     return data
 
 
-def application(environ, start_response):
+def _dispatch(environ, start_response):
     path, method = environ.get("PATH_INFO", "/"), environ.get("REQUEST_METHOD", "GET")
+
+    if method == "OPTIONS":
+        origin = (environ.get("HTTP_ORIGIN") or "").strip().rstrip("/")
+        if origin and origin in _allowed_origins():
+            return _send(start_response, b"", "text/plain; charset=utf-8", "204 No Content", environ=environ)
+        return _send(start_response, json.dumps({"error": "origin not allowed"}),
+                     JSON_TYPE, "403 Forbidden", environ=environ)
+
+    if path in RATE_LIMITED_PATHS:
+        bucket = "webhook" if path in ("/voice", "/voice/handle", "/voice/status", "/twiml") else "api"
+        allowed, retry_after = _check_rate_limit(f"{_client_ip(environ)}:{bucket}")
+        if not allowed:
+            return _send(
+                start_response,
+                json.dumps({"error": "rate limit exceeded", "retry_after": retry_after}),
+                JSON_TYPE,
+                "429 Too Many Requests",
+                extra_headers=[("Retry-After", str(retry_after))],
+                environ=environ,
+            )
+
     try:
         raw = _read_body(environ)
     except OverflowError:
         return _send(start_response, json.dumps({"error": "payload too large"}),
-                     JSON_TYPE, "413 Payload Too Large")
+                     JSON_TYPE, "413 Payload Too Large", environ=environ)
     except ValueError:
         return _send(start_response, json.dumps({"error": "invalid content-length"}),
-                     JSON_TYPE, "400 Bad Request")
+                     JSON_TYPE, "400 Bad Request", environ=environ)
 
     if path == "/" and method == "GET":
         return _send(start_response, SIMULATOR.read_bytes(), "text/html; charset=utf-8",
-                     extra_headers=[("Cache-Control", "no-cache")])
+                     extra_headers=[("Cache-Control", "no-cache")], environ=environ)
 
     if path in STATIC_ASSETS and method == "GET":
         asset_path, content_type = STATIC_ASSETS[path]
         if asset_path.is_file():
             return _send(start_response, asset_path.read_bytes(), content_type,
-                         extra_headers=[("Cache-Control", "no-cache")])
-        return _send(start_response, "not found", "text/plain", "404 Not Found")
+                         extra_headers=[("Cache-Control", "no-cache")], environ=environ)
+        return _send(start_response, "not found", "text/plain", "404 Not Found", environ=environ)
 
     if path in ("/favicon.svg", "/favicon.ico") and method == "GET":
         return _send(start_response, FAVICON_SVG, "image/svg+xml",
-                     extra_headers=[("Cache-Control", "public, max-age=86400")])
+                     extra_headers=[("Cache-Control", "public, max-age=86400")], environ=environ)
 
     if path == "/health" and method == "GET":
         base = os.environ.get("PUBLIC_BASE_URL", "").strip()
@@ -164,19 +341,26 @@ def application(environ, start_response):
             "live_calls_placed": False,
             "conversation_relay_ready": bool(ws),
             "twilio_signature_enforced": token_set,
-        }), JSON_TYPE)
+        }), JSON_TYPE, environ=environ)
 
     if path == "/catalog" and method == "GET":
         return _send(start_response, json.dumps(SHOP.catalog()), JSON_TYPE,
-                     extra_headers=[("Cache-Control", "no-store")])
+                     extra_headers=[("Cache-Control", "no-store")], environ=environ)
 
     if path == "/twilio/trace" and method == "GET":
         base = os.environ.get("PUBLIC_BASE_URL", "").strip()
         ws = relay_ws_url(base)
         token_set = bool(os.environ.get("TWILIO_AUTH_TOKEN"))
         qs = parse_qs(environ.get("QUERY_STRING", ""))
-        filter_sid = qs.get("callSid", [""])[0].strip()
-        events = [e for e in STATUS_EVENTS if not filter_sid or e["call_sid"] == filter_sid]
+        filter_sid = _clean_id(qs.get("callSid", [""])[0], default="")
+        events = []
+        for ev in STATUS_EVENTS:
+            if filter_sid and ev["call_sid"] != filter_sid:
+                continue
+            if token_set and not filter_sid:
+                events.append({**ev, "call_sid": _mask_sid(ev["call_sid"])})
+            else:
+                events.append(ev)
         relay_url = ws or PREVIEW_WS_URL
         return _send(start_response, json.dumps({
             "mode": "LIVE" if token_set else "MOCK",
@@ -190,52 +374,57 @@ def application(environ, start_response):
             "relay_ws_url": relay_url,
             "webhook_flow": list(WEBHOOK_FLOW),
             "status_events": events[-20:],
-        }), JSON_TYPE, extra_headers=[("Cache-Control", "no-store")])
+        }), JSON_TYPE, extra_headers=[("Cache-Control", "no-store")], environ=environ)
 
     if path == "/simulate" and method == "POST":
         try:
             data = _read_json(raw)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             return _send(start_response, json.dumps({"error": "bad json"}),
-                         JSON_TYPE, "400 Bad Request")
-        session = session_for("sim:" + str(data.get("session", "demo")))
-        reply = SHOP.reply(session, str(data.get("text", "")))
+                         JSON_TYPE, "400 Bad Request", environ=environ)
+        session = session_for("sim:" + _clean_id(data.get("session"), default="demo"))
+        reply = SHOP.reply(session, _clean_text(data.get("text", "")))
         return _send(start_response, json.dumps({
             "reply": reply, "orders": session.orders,
-            "pending": session.pending}), JSON_TYPE)
+            "pending": session.pending}), JSON_TYPE, environ=environ)
 
     if path == "/simulate/reset" and method == "POST":
         try:
             data = _read_json(raw)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             return _send(start_response, json.dumps({"error": "bad json"}),
-                         JSON_TYPE, "400 Bad Request")
-        key = str(data.get("session", "demo"))
+                         JSON_TYPE, "400 Bad Request", environ=environ)
+        key = _clean_id(data.get("session"), default="demo")
         SESSIONS.pop("sim:" + key, None)
         SESSIONS.pop("relay:" + key, None)
-        STATUS_EVENTS[:] = [e for e in STATUS_EVENTS if e["call_sid"] != key]
+        STATUS_EVENTS[:] = [
+            e for e in STATUS_EVENTS
+            if not (e["call_sid"] == key and e.get("source") == "mock-local")
+        ]
         return _send(start_response, json.dumps({"ok": True, "session": key}),
-                     JSON_TYPE)
+                     JSON_TYPE, environ=environ)
 
     if path == "/relay" and method == "POST":
         try:
             data = _read_json(raw)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             return _send(start_response, json.dumps({"error": "bad json"}),
-                         JSON_TYPE, "400 Bad Request")
-        call_key = str(data.get("callSid") or data.get("session") or "demo")
+                         JSON_TYPE, "400 Bad Request", environ=environ)
+        call_key = _clean_id(data.get("callSid") or data.get("session"), default="demo")
         session = session_for("relay:" + call_key)
+        if isinstance(data.get("voicePrompt"), str):
+            data["voicePrompt"] = _clean_text(data["voicePrompt"])
         try:
             event_reply = relay_reply(SHOP, session, data)
         except ValueError as exc:
             return _send(start_response, json.dumps({"error": str(exc)}),
-                         JSON_TYPE, "400 Bad Request")
+                         JSON_TYPE, "400 Bad Request", environ=environ)
         return _send(start_response, json.dumps({
             "event": data.get("type"),
             "response": event_reply,
             "orders": session.orders,
             "pending": session.pending,
-        }), JSON_TYPE)
+        }), JSON_TYPE, environ=environ)
 
     if path in ("/voice", "/voice/handle", "/voice/status", "/twiml") and method in ("GET", "POST"):
         ctype = environ.get("CONTENT_TYPE", "")
@@ -245,22 +434,22 @@ def application(environ, start_response):
         ):
             try:
                 params = _read_json(raw)
-            except (json.JSONDecodeError, ValueError):
+            except (json.JSONDecodeError, ValueError, RecursionError):
                 return _send(start_response, json.dumps({"error": "bad json"}),
-                             JSON_TYPE, "400 Bad Request")
+                             JSON_TYPE, "400 Bad Request", environ=environ)
         else:
             source = environ.get("QUERY_STRING", "") if method == "GET" else raw.decode(errors="ignore")
-            params = {k: v[0] for k, v in parse_qs(source).items()}
+            params = {k: v[0] for k, v in parse_qs(source, keep_blank_values=True).items()}
         if not _verify_twilio_request(environ, method, path, params):
-            return _send(start_response, "bad signature", "text/plain", "403 Forbidden")
-        call_sid = str(params.get("CallSid") or "local").strip() or "local"
+            return _send(start_response, "bad signature", "text/plain", "403 Forbidden", environ=environ)
+        call_sid = _clean_id(params.get("CallSid"), default="local")
         if path == "/voice/status":
             status_val = str(params.get("CallStatus") or "").strip().lower()
             if status_val not in CALL_STATUSES:
                 return _send(start_response, json.dumps({
                     "error": "invalid CallStatus",
                     "allowed": list(CALL_STATUSES),
-                }), JSON_TYPE, "400 Bad Request")
+                }), JSON_TYPE, "400 Bad Request", environ=environ)
             duration = params.get("CallDuration", "")
             entry = _record_status(
                 call_sid,
@@ -276,28 +465,48 @@ def application(environ, start_response):
                 "mode": entry["mode"],
                 "source": entry["source"],
                 "events": matching[-20:],
-            }), JSON_TYPE)
+            }), JSON_TYPE, environ=environ)
         session = session_for("call:" + call_sid)
         if path == "/voice":
-            return _send(start_response, welcome_twiml())
+            return _send(start_response, welcome_twiml(), environ=environ)
         if path == "/twiml":
             ws = relay_ws_url(os.environ.get("PUBLIC_BASE_URL", ""))
             if ws:
-                return _send(start_response, conversation_relay_twiml(ws))
-            return _send(start_response, welcome_twiml())
-        speech = params.get("SpeechResult", "")
+                return _send(start_response, conversation_relay_twiml(ws), environ=environ)
+            return _send(start_response, welcome_twiml(), environ=environ)
+        speech = _clean_text(params.get("SpeechResult", ""))
         reply = SHOP.reply(session, speech) if speech else \
             "I could not hear that. Please say it again."
-        return _send(start_response, gather_twiml(reply))
+        return _send(start_response, gather_twiml(reply), environ=environ)
 
-    return _send(start_response, "not found", "text/plain", "404 Not Found")
+    return _send(start_response, "not found", "text/plain", "404 Not Found", environ=environ)
+
+
+def application(environ, start_response):
+    try:
+        return _dispatch(environ, start_response)
+    except Exception as exc:
+        print(f"Unhandled error: {type(exc).__name__}", file=sys.stderr)
+        return _send(
+            start_response,
+            json.dumps({"error": "internal server error"}),
+            JSON_TYPE,
+            "500 Internal Server Error",
+            environ=environ,
+        )
 
 
 def main():
-    from wsgiref.simple_server import make_server
+    from wsgiref.simple_server import WSGIRequestHandler, make_server
+
+    class QuietHandler(WSGIRequestHandler):
+        server_version = "kadai-call"
+        sys_version = ""
+
+    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Shop voice demo on http://localhost:{port}")
-    make_server("0.0.0.0", port, application).serve_forever()
+    print(f"Shop voice demo on http://{host}:{port}")
+    make_server(host, port, application, handler_class=QuietHandler).serve_forever()
 
 
 if __name__ == "__main__":

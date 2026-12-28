@@ -14,6 +14,44 @@
     "nandri"
   ];
 
+  const FLOW_STEPS = [
+    {
+      tag: "STEP 01 · ENTRY",
+      route: "POST /voice · POST /twiml",
+      title: "Caller dials the shop number",
+      text: "Twilio posts call metadata to /voice (Gather) or /twiml (ConversationRelay). In local MOCK mode, the simulator runs the exact same turn contract with zero paid calls.",
+      sample: "POST /voice\nCallSid=demo_01  →  <Gather input=\"speech\" language=\"en-IN\" action=\"/voice/handle\">"
+    },
+    {
+      tag: "STEP 02 · SECURITY",
+      route: "X-Twilio-Signature · HMAC-SHA1",
+      title: "Webhook signature gate",
+      text: "When TWILIO_AUTH_TOKEN is configured, every POST form body (including empty values) and GET query string is verified with constant-time HMAC-SHA1. Missing PUBLIC_BASE_URL fails closed.",
+      sample: "expected = base64(HMAC_SHA1(token, url + sorted_params))\nhmac.compare_digest(expected, header)  →  200 OK or 403 Forbidden"
+    },
+    {
+      tag: "STEP 03 · SHOP BRAIN",
+      route: "app/shop.py · Shop.reply",
+      title: "Code-switched language parser",
+      text: "Detects English, Tanglish, or Hinglish using word-boundary matching so 'paal?' resolves to milk and 'myprice' never falsely triggers rice.",
+      sample: "input:  \"anna rendu kg arisi venum\"\nparsed: { lang: \"tanglish\", item: \"rice\", qty: 2, total: 120 }"
+    },
+    {
+      tag: "STEP 04 · SAFETY GUARD",
+      route: "Shop.items · Shop.udhaar",
+      title: "Confirm-time stock & udhaar check",
+      text: "Rejects zero/negative quantities, re-checks inventory at confirmation time across concurrent sessions, writes Order #101, and decrements live stock (40 → 38 kg).",
+      sample: "input:  \"aama confirm\"\nresult: Order #101 confirmed · rice stock: 40 → 38 kg"
+    },
+    {
+      tag: "STEP 05 · RESPONSE LOOP",
+      route: "/voice/handle · /relay · /voice/status",
+      title: "TwiML reply & call lifecycle status",
+      text: "Returns valid en-IN <Gather> XML or ConversationRelay text tokens, while /voice/status logs initiated → ringing → in-progress → completed.",
+      sample: "POST /voice/status  →  { status: \"completed\", mode: \"MOCK\", source: \"mock-local\" }"
+    }
+  ];
+
   const GREETING_TEXT = "Vanakkam. Namaste. Hello. Tap a sample line, press DTMF, or type your own.";
   const DEFAULT_WIRE_TEXT = "Send a line or press a DTMF key to inspect the wire JSON.";
   const DEFAULT_WIRE_ROUTE = "POST /simulate or /relay";
@@ -59,8 +97,25 @@
   const twimlXml = document.getElementById("twimlXml");
   const healthPill = document.getElementById("healthPill");
   const healthText = document.getElementById("healthText");
+  const heroModeBadge = document.getElementById("heroModeBadge");
   const resetDialog = document.getElementById("resetDialog");
   const toastEl = document.getElementById("toast");
+
+  const traceTrack = document.getElementById("traceTrack");
+  const traceNodes = Array.from(document.querySelectorAll(".trace-node[data-node]"));
+  const traceStepPill = document.getElementById("traceStepPill");
+  const traceAutoBtn = document.getElementById("traceAutoBtn");
+  const tracePrevBtn = document.getElementById("tracePrevBtn");
+  const traceNextBtn = document.getElementById("traceNextBtn");
+  const traceCaptionTag = document.getElementById("traceCaptionTag");
+  const traceCaptionRoute = document.getElementById("traceCaptionRoute");
+  const traceCaptionTitle = document.getElementById("traceCaptionTitle");
+  const traceCaptionText = document.getElementById("traceCaptionText");
+  const traceCaptionSample = document.getElementById("traceCaptionSample");
+  const stepBtns = Array.from(document.querySelectorAll(".step-btn[data-target]"));
+  const pathGatherBtn = document.getElementById("pathGatherBtn");
+  const pathRelayBtn = document.getElementById("pathRelayBtn");
+  const pathDemoBtn = document.getElementById("pathDemoBtn");
 
   let mode = "sim";
   let session = newSessionId();
@@ -73,6 +128,8 @@
   let pendingByMode = { sim: {}, relay: {} };
   let lastTrace = null;
   let activeTwimlTab = "gather";
+  let activeFlowStep = 0;
+  let traceAutoTimer = null;
   let typingNode = null;
   let toastTimer = null;
   let copyTimer = null;
@@ -83,7 +140,73 @@
   }
 
   function newSessionId() {
-    return "demo" + Math.random().toString(36).slice(2, 8);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const buf = new Uint8Array(4);
+      window.crypto.getRandomValues(buf);
+      return "demo" + Array.from(buf, b => b.toString(16).padStart(2, "0")).join("");
+    }
+    return "demo" + Date.now().toString(36).slice(-6);
+  }
+
+  function renderFlowStep(index, opts) {
+    const safeIdx = ((index % FLOW_STEPS.length) + FLOW_STEPS.length) % FLOW_STEPS.length;
+    activeFlowStep = safeIdx;
+    const step = FLOW_STEPS[safeIdx];
+
+    traceNodes.forEach((node, i) => {
+      const isActive = i === safeIdx;
+      node.classList.toggle("active", isActive);
+      node.classList.toggle("is-visited", i < safeIdx);
+      node.setAttribute("aria-pressed", String(isActive));
+    });
+
+    if (traceStepPill) traceStepPill.textContent = "STEP " + (safeIdx + 1) + " / " + FLOW_STEPS.length;
+    if (traceCaptionTag) traceCaptionTag.textContent = step.tag;
+    if (traceCaptionRoute) traceCaptionRoute.textContent = step.route;
+    if (traceCaptionTitle) traceCaptionTitle.textContent = step.title;
+    if (traceCaptionText) traceCaptionText.textContent = step.text;
+    if (traceCaptionSample) traceCaptionSample.textContent = step.sample;
+
+    if (opts && opts.focusNode && traceNodes[safeIdx]) {
+      traceNodes[safeIdx].focus();
+    }
+  }
+
+  function stopTraceAuto() {
+    if (traceAutoTimer) {
+      clearInterval(traceAutoTimer);
+      traceAutoTimer = null;
+    }
+    if (traceAutoBtn) {
+      traceAutoBtn.setAttribute("aria-pressed", "false");
+      traceAutoBtn.textContent = "Auto-play";
+    }
+  }
+
+  function toggleTraceAuto() {
+    if (traceAutoTimer) {
+      stopTraceAuto();
+      return;
+    }
+    if (traceAutoBtn) {
+      traceAutoBtn.setAttribute("aria-pressed", "true");
+      traceAutoBtn.textContent = "Pause";
+    }
+    traceAutoTimer = setInterval(() => {
+      renderFlowStep(activeFlowStep + 1);
+    }, prefersReducedMotion() ? 2200 : 1800);
+  }
+
+  function setActiveStepper(targetId) {
+    stepBtns.forEach(btn => {
+      const isCurrent = btn.getAttribute("data-target") === targetId;
+      btn.classList.toggle("active", isCurrent);
+      if (isCurrent) {
+        btn.setAttribute("aria-current", "step");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+    });
   }
 
   function withinDebounce(key) {
@@ -682,10 +805,13 @@
       addMessage(GREETING_TEXT, "shop", { route: "ready" });
 
       await postMockStatus("initiated");
+      renderFlowStep(0);
       await waitMs(180);
       await postMockStatus("ringing");
+      renderFlowStep(1);
       await waitMs(180);
       await postMockStatus("in-progress");
+      renderFlowStep(2);
 
       const demoLines = [
         "anna rendu kg arisi venum",
@@ -693,12 +819,15 @@
         "mera udhaar bakaya kitna hai",
         "ravi"
       ];
+      const stepMap = [2, 3, 3, 4];
       for (let i = 0; i < demoLines.length; i += 1) {
+        renderFlowStep(stepMap[i]);
         await say(demoLines[i], false);
         await waitMs(280);
       }
 
       await postMockStatus("completed");
+      renderFlowStep(4);
       await refreshCatalog();
       showToast("30s demo complete — order #101 noted, stock updated, status completed");
     } finally {
@@ -773,10 +902,17 @@
       const data = await res.json();
       if (data && data.ok) {
         healthPill.classList.remove("is-warn");
-        if (data.conversation_relay_ready) {
-          healthText.textContent = data.demo_mode ? "MOCK · Relay WS set" : "LIVE · sig enforced";
-        } else {
-          healthText.textContent = data.demo_mode ? "MOCK · no Twilio creds" : "LIVE · sig enforced";
+        healthPill.classList.toggle("is-live", !data.demo_mode);
+        const label = data.conversation_relay_ready
+          ? (data.demo_mode ? "MOCK · Relay WS set" : "LIVE · sig enforced")
+          : (data.demo_mode ? "MOCK · no Twilio creds" : "LIVE · sig enforced");
+        healthText.textContent = label;
+        if (heroModeBadge) {
+          heroModeBadge.textContent = data.demo_mode
+            ? "MOCK · ZERO LIVE CALLS"
+            : "LIVE · SIG ENFORCED";
+          heroModeBadge.classList.toggle("badge-mint", !data.demo_mode);
+          heroModeBadge.classList.toggle("badge-peach", Boolean(data.demo_mode));
         }
         return;
       }
@@ -877,6 +1013,100 @@
     say(value);
   });
 
+  // Wire up interactive call-flow centerpiece
+  traceNodes.forEach((node, idx) => {
+    node.addEventListener("click", () => {
+      stopTraceAuto();
+      renderFlowStep(idx);
+    });
+  });
+  if (traceTrack) {
+    traceTrack.addEventListener("keydown", event => {
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stopTraceAuto();
+        renderFlowStep(activeFlowStep + 1, { focusNode: true });
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stopTraceAuto();
+        renderFlowStep(activeFlowStep - 1, { focusNode: true });
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        stopTraceAuto();
+        renderFlowStep(0, { focusNode: true });
+      } else if (event.key === "End") {
+        event.preventDefault();
+        stopTraceAuto();
+        renderFlowStep(FLOW_STEPS.length - 1, { focusNode: true });
+      }
+    });
+  }
+  if (tracePrevBtn) {
+    tracePrevBtn.addEventListener("click", () => {
+      stopTraceAuto();
+      renderFlowStep(activeFlowStep - 1);
+    });
+  }
+  if (traceNextBtn) {
+    traceNextBtn.addEventListener("click", () => {
+      stopTraceAuto();
+      renderFlowStep(activeFlowStep + 1);
+    });
+  }
+  if (traceAutoBtn) {
+    traceAutoBtn.addEventListener("click", toggleTraceAuto);
+  }
+
+  // Wire up segmented stepper
+  stepBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-target");
+      setActiveStepper(targetId);
+      const target = document.getElementById(targetId);
+      if (target) {
+        target.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "start"
+        });
+      }
+    });
+  });
+
+  // Wire up decision paths
+  if (pathGatherBtn) {
+    pathGatherBtn.addEventListener("click", () => {
+      if (!busy) setMode("sim");
+      setActiveStepper("simulatorStage");
+      document.getElementById("simulatorStage").scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start"
+      });
+      textInput.focus();
+    });
+  }
+  if (pathRelayBtn) {
+    pathRelayBtn.addEventListener("click", () => {
+      if (!busy) setMode("relay");
+      setActiveStepper("simulatorStage");
+      document.getElementById("simulatorStage").scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start"
+      });
+      textInput.focus();
+    });
+  }
+  if (pathDemoBtn) {
+    pathDemoBtn.addEventListener("click", () => {
+      setActiveStepper("flowCenterpiece");
+      document.getElementById("flowCenterpiece").scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start"
+      });
+      runGoldenDemo();
+    });
+  }
+
+  renderFlowStep(0);
   updateBadge();
   renderOrderSlip();
   addMessage(GREETING_TEXT, "shop", { route: "ready" });

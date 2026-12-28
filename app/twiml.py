@@ -70,11 +70,16 @@ def hangup_twiml(text):
 
 def relay_ws_url(public_base_url, path="/ws"):
     """Convert an http(s)/ws(s) base URL to a safe WebSocket URL, or None."""
-    raw = (public_base_url or "").strip().rstrip("/")
-    if not raw:
+    orig = public_base_url or ""
+    if any(ch in orig for ch in ("\r", "\n", "\t")) or any(ord(ch) < 0x20 for ch in orig):
+        return None
+    raw = orig.strip().rstrip("/")
+    if not raw or any(ch.isspace() for ch in raw):
         return None
     parsed = urlparse(raw)
     if parsed.scheme not in ("http", "https", "ws", "wss") or not parsed.netloc:
+        return None
+    if "@" in parsed.netloc:
         return None
     ws_scheme = "wss" if parsed.scheme in ("https", "wss") else "ws"
     clean_path = "/" + path.lstrip("/")
@@ -92,9 +97,14 @@ def ws_accept_key(client_key):
 
 def conversation_relay_twiml(ws_url, greeting=None):
     """TwiML that hands the call to ConversationRelay over WebSocket."""
-    clean = (ws_url or "").strip()
+    orig = ws_url or ""
+    if any(ch in orig for ch in ("\r", "\n", "\t")) or any(ord(ch) < 0x20 for ch in orig):
+        raise ValueError("ConversationRelay url contains invalid control characters")
+    clean = orig.strip()
+    if any(ch.isspace() for ch in clean):
+        raise ValueError("ConversationRelay url contains invalid whitespace")
     parsed = urlparse(clean)
-    if parsed.scheme not in ("ws", "wss") or not parsed.netloc:
+    if parsed.scheme not in ("ws", "wss") or not parsed.netloc or "@" in parsed.netloc:
         raise ValueError("ConversationRelay url must start with ws:// or wss://")
     greeting = greeting or GREETING["en"]
     return (

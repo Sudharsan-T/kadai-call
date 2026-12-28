@@ -96,7 +96,7 @@ class Shop:
         self.order_seq = 100
 
     def reply(self, session, text):
-        text = (text or "").strip()
+        text = (text or "").strip()[:1000]
         if not text:
             return GREETING[session.lang]
         lang = detect_lang(text)

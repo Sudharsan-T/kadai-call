@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
-from app.server import STATUS_EVENTS, application
+from app.server import MAX_ID_LEN, STATUS_EVENTS, application, reset_rate_limits
 from app.shop import Session, Shop, find_item
 from app.twiml import (conversation_relay_twiml, gather_twiml, relay_reply,
                        relay_ws_url, valid_twilio_signature, ws_accept_key)
@@ -151,8 +151,18 @@ def call_wsgi(path, body=b"", method="POST", extra_headers=None):
                "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body)}
     if extra_headers:
         environ.update(extra_headers)
-    out = b"".join(application(environ, lambda s, h: captured.update(status=s)))
+    out = b"".join(application(environ, lambda s, h: captured.update(status=s, headers=dict(h))))
     return captured["status"], out.decode()
+
+
+def call_wsgi_full(path, body=b"", method="POST", extra_headers=None):
+    captured = {}
+    environ = {"PATH_INFO": path, "REQUEST_METHOD": method,
+               "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body)}
+    if extra_headers:
+        environ.update(extra_headers)
+    out = b"".join(application(environ, lambda s, h: captured.update(status=s, headers=dict(h))))
+    return captured["status"], captured["headers"], out.decode()
 
 
 class ServerTest(unittest.TestCase):
@@ -444,6 +454,156 @@ class ServerTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("120 rupees", proc.stdout)
+
+    def test_security_headers_and_hsts_on_https(self):
+        st, headers, body = call_wsgi_full("/", method="GET")
+        self.assertEqual(st, "200 OK")
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+        self.assertIn("camera=()", headers["Permissions-Policy"])
+        self.assertEqual(headers["Cross-Origin-Opener-Policy"], "same-origin")
+        self.assertNotIn("Strict-Transport-Security", headers)
+        # New neo-brutalist interactive centerpiece elements present.
+        for marker in (
+            "How One Call Moves Through the Shop",
+            'id="traceTrack"',
+            'id="tracePrevBtn"',
+            'id="traceNextBtn"',
+            'id="sectionStepper"',
+            'id="whySection"',
+            'id="pathsSection"',
+        ):
+            self.assertIn(marker, body)
+
+        st_tls, headers_tls, _ = call_wsgi_full(
+            "/health",
+            method="GET",
+            extra_headers={"wsgi.url_scheme": "https"},
+        )
+        self.assertEqual(st_tls, "200 OK")
+        self.assertIn("max-age=31536000", headers_tls["Strict-Transport-Security"])
+
+    def test_cors_allowlist_and_preflight(self):
+        with patch.dict(os.environ, {"ALLOWED_ORIGINS": "https://allowed.example"}, clear=True):
+            st_ok, h_ok, _ = call_wsgi_full(
+                "/health",
+                method="GET",
+                extra_headers={"HTTP_ORIGIN": "https://allowed.example"},
+            )
+            self.assertEqual(st_ok, "200 OK")
+            self.assertEqual(h_ok["Access-Control-Allow-Origin"], "https://allowed.example")
+            self.assertEqual(h_ok["Vary"], "Origin")
+
+            st_opt_ok, h_opt_ok, _ = call_wsgi_full(
+                "/simulate",
+                method="OPTIONS",
+                extra_headers={"HTTP_ORIGIN": "https://allowed.example"},
+            )
+            self.assertEqual(st_opt_ok, "204 No Content")
+            self.assertEqual(h_opt_ok["Access-Control-Allow-Origin"], "https://allowed.example")
+
+            st_bad, h_bad, _ = call_wsgi_full(
+                "/health",
+                method="GET",
+                extra_headers={"HTTP_ORIGIN": "https://evil.example"},
+            )
+            self.assertEqual(st_bad, "200 OK")
+            self.assertNotIn("Access-Control-Allow-Origin", h_bad)
+
+            st_opt_bad, _, _ = call_wsgi_full(
+                "/simulate",
+                method="OPTIONS",
+                extra_headers={"HTTP_ORIGIN": "https://evil.example"},
+            )
+            self.assertTrue(st_opt_bad.startswith("403"))
+
+    def test_rate_limiting_returns_429_with_retry_after(self):
+        reset_rate_limits()
+        try:
+            with patch.dict(os.environ, {"RATE_LIMIT_MAX": "2"}, clear=True):
+                h = {"REMOTE_ADDR": "203.0.113.10"}
+                self.assertEqual(call_wsgi("/catalog", method="GET", extra_headers=h)[0], "200 OK")
+                self.assertEqual(call_wsgi("/catalog", method="GET", extra_headers=h)[0], "200 OK")
+                st_lim, lim_headers, lim_body = call_wsgi_full("/catalog", method="GET", extra_headers=h)
+                self.assertTrue(st_lim.startswith("429"))
+                self.assertIn("Retry-After", lim_headers)
+                self.assertIn("rate limit", lim_body)
+        finally:
+            reset_rate_limits()
+
+    def test_fail_closed_signature_empty_params_and_live_masking(self):
+        STATUS_EVENTS.clear()
+        token = "unit-test-dummy-val"
+        # Missing PUBLIC_BASE_URL fails closed when TWILIO_AUTH_TOKEN is set.
+        with patch.dict(os.environ, {"TWILIO_AUTH_TOKEN": token}, clear=True):
+            st, _ = call_wsgi("/voice", b"CallSid=CA99")
+            self.assertTrue(st.startswith("403"))
+
+        # Empty-valued POST form params are preserved in signature calculation.
+        base = "https://shop.example.com"
+        url = base + "/voice/handle"
+        body_bytes = b"CallSid=CA55&SpeechResult="
+        sig = base64.b64encode(
+            hmac.new(token.encode(), (url + "CallSidCA55SpeechResult").encode(), hashlib.sha1).digest()
+        ).decode()
+        with patch.dict(os.environ, {"TWILIO_AUTH_TOKEN": token, "PUBLIC_BASE_URL": base}, clear=True):
+            st_ok, _ = call_wsgi(
+                "/voice/handle",
+                body_bytes,
+                extra_headers={"HTTP_X_TWILIO_SIGNATURE": sig},
+            )
+            self.assertEqual(st_ok, "200 OK")
+
+            # Live signed status event cannot be wiped by /simulate/reset and is masked in unfiltered trace.
+            st_url = base + "/voice/status"
+            st_sig = base64.b64encode(
+                hmac.new(token.encode(), (st_url + "CallSidCA123456789CallStatusringing").encode(), hashlib.sha1).digest()
+            ).decode()
+            self.assertEqual(
+                call_wsgi("/voice/status", b"CallSid=CA123456789&CallStatus=ringing",
+                          extra_headers={"HTTP_X_TWILIO_SIGNATURE": st_sig})[0],
+                "200 OK",
+            )
+            call_wsgi("/simulate/reset", json.dumps({"session": "CA123456789"}).encode())
+            _, raw_trace = call_wsgi("/twilio/trace", method="GET")
+            events = json.loads(raw_trace)["status_events"]
+            self.assertTrue(any(e["call_sid"] == "***456789" for e in events))
+            self.assertNotIn("CA123456789", raw_trace)
+
+    def test_input_caps_url_validation_and_error_handling(self):
+        # Deeply nested JSON returns 400 without 500 traceback.
+        st_deep, _ = call_wsgi("/simulate", b"[" * 1200 + b"]" * 1200)
+        self.assertTrue(st_deep.startswith("400"))
+
+        # Overlong session ID with control chars is sanitized and bounded.
+        st_reset, body_reset = call_wsgi(
+            "/simulate/reset",
+            json.dumps({"session": "abc\r\n" + "x" * 200}).encode(),
+        )
+        self.assertEqual(st_reset, "200 OK")
+        cleaned = json.loads(body_reset)["session"]
+        self.assertEqual(len(cleaned), MAX_ID_LEN)
+        self.assertNotIn("\r", cleaned)
+        self.assertNotIn("\n", cleaned)
+
+        # URL helpers reject whitespace/control chars and userinfo '@'.
+        self.assertIsNone(relay_ws_url("https://user:pass@shop.example.com"))
+        self.assertIsNone(relay_ws_url("https://shop.example.com\r\nInjected"))
+        with self.assertRaises(ValueError):
+            conversation_relay_twiml("wss://user@shop.example.com/ws")
+        with self.assertRaises(ValueError):
+            conversation_relay_twiml("wss://shop.example.com/ws\n")
+
+        # Unexpected exception returns safe 500 JSON without leaking traceback.
+        with patch("app.server.SHOP.catalog", side_effect=RuntimeError("boom-secret-internal")):
+            st_500, body_500 = call_wsgi("/catalog", method="GET")
+            self.assertTrue(st_500.startswith("500"))
+            self.assertNotIn("boom-secret-internal", body_500)
+            self.assertNotIn("Traceback", body_500)
+            self.assertEqual(json.loads(body_500), {"error": "internal server error"})
 
 
 if __name__ == "__main__":
