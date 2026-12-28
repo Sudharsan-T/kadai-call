@@ -51,6 +51,30 @@ class ShopTest(unittest.TestCase):
         self.assertIn("40 kg rice", self.shop.reply(self.s, "50 kg rice venum"))
         self.assertIn("Sorry", self.shop.reply(self.s, "what is the weather"))
 
+    def test_word_boundaries_zero_qty_and_concurrent_stock_check(self):
+        # "this" must not match "hi" greeting.
+        self.assertIn("Sorry", self.shop.reply(self.s, "this is unrelated"))
+        # Zero and negative quantities rejected.
+        self.assertIn("zero", self.shop.reply(self.s, "0 kg rice venum").lower())
+        self.assertIn("zero", self.shop.reply(self.s, "-2 kg rice venum").lower())
+        # Word-boundary confirm/cancel safety on pending order.
+        self.shop.reply(self.s, "1 kg rice venum")
+        self.assertTrue(self.s.pending)
+        self.shop.reply(self.s, "I know the book")  # "know"!=no, "book"!=ok
+        self.assertTrue(self.s.pending)
+        # Cancel wins when both confirm and cancel appear.
+        r = self.shop.reply(self.s, "ok cancel")
+        self.assertIn("cancel", r.lower())
+        self.assertFalse(self.s.pending)
+        # Stock re-checked at confirm time across two callers.
+        s2 = Session()
+        self.shop.reply(self.s, "30 kg rice venum")
+        self.shop.reply(s2, "30 kg rice venum")
+        self.assertIn("Order 101", self.shop.reply(self.s, "yes confirm"))
+        r2 = self.shop.reply(s2, "yes confirm")
+        self.assertIn("10 kg rice", r2)
+        self.assertEqual(self.shop.items["rice"][2], 10)
+
 
 class TwimlTest(unittest.TestCase):
     def test_gather_is_valid_xml_with_speech(self):
@@ -234,13 +258,75 @@ class ServerTest(unittest.TestCase):
         status, body = call_wsgi("/", method="GET")
         self.assertEqual(status, "200 OK")
         self.assertIn("Kadai Call", body)
-        self.assertIn("ConversationRelay", body)
         self.assertIn("DTMF 1", body)
         self.assertIn('name="viewport" content="width=device-width, initial-scale=1"', body)
-        self.assertIn("min-height: 44px", body)
-        self.assertIn("overflow-wrap: anywhere", body)
+        self.assertIn('/static/styles.css', body)
+        self.assertIn('/static/app.js', body)
+        self.assertIn('/favicon.svg', body)
+        # Clean HTML hygiene: no giant inline style/script or inline handlers.
+        self.assertNotIn("<style>", body)
+        self.assertNotIn("onclick=", body)
+        self.assertNotIn("onsubmit=", body)
         status, _ = call_wsgi("/nope", method="GET")
         self.assertTrue(status.startswith("404"))
+
+    def test_static_assets_favicon_and_palette_hygiene(self):
+        st_css, css = call_wsgi("/static/styles.css", method="GET")
+        self.assertEqual(st_css, "200 OK")
+        self.assertIn("min-height: 44px", css)
+        self.assertIn("overflow-wrap: anywhere", css)
+        self.assertNotIn("gradient(", css)
+
+        st_js, js = call_wsgi("/static/app.js", method="GET")
+        self.assertEqual(st_js, "200 OK")
+        self.assertIn('"use strict"', js)
+
+        st_fav, fav = call_wsgi("/favicon.svg", method="GET")
+        self.assertEqual(st_fav, "200 OK")
+        self.assertIn("<svg", fav)
+        st_ico, _ = call_wsgi("/favicon.ico", method="GET")
+        self.assertEqual(st_ico, "200 OK")
+
+        # Path traversal must 404.
+        st_trav, _ = call_wsgi("/static/../server.py", method="GET")
+        self.assertTrue(st_trav.startswith("404"))
+
+    def test_catalog_health_demo_mode_get_voice_and_payload_limit(self):
+        with patch.dict(os.environ, {}, clear=True):
+            st_h, health_raw = call_wsgi("/health", method="GET")
+            self.assertEqual(st_h, "200 OK")
+            health = json.loads(health_raw)
+            self.assertTrue(health["demo_mode"])
+            self.assertFalse(health["twilio_signature_enforced"])
+
+        st_c, cat_raw = call_wsgi("/catalog", method="GET")
+        self.assertEqual(st_c, "200 OK")
+        cat = json.loads(cat_raw)
+        names = {item["name"] for item in cat["items"]}
+        self.assertIn("rice", names)
+        self.assertIn("milk", names)
+        udhaar_names = {u["name"] for u in cat["udhaar"]}
+        self.assertIn("ravi", udhaar_names)
+
+        # GET /voice/handle reads QUERY_STRING cleanly.
+        st_g, body_g = call_wsgi(
+            "/voice/handle",
+            method="GET",
+            extra_headers={"QUERY_STRING": "CallSid=CA11&SpeechResult=paal+irukka"},
+        )
+        self.assertEqual(st_g, "200 OK")
+        self.assertIn("stock", body_g.lower())
+
+        # Oversized request body returns 413.
+        captured = {}
+        env = {
+            "PATH_INFO": "/simulate",
+            "REQUEST_METHOD": "POST",
+            "CONTENT_LENGTH": str(70 * 1024),
+            "wsgi.input": io.BytesIO(b""),
+        }
+        b"".join(application(env, lambda s, h: captured.update(status=s)))
+        self.assertTrue(captured["status"].startswith("413"))
 
     def test_cli_demo_smoke(self):
         proc = subprocess.run(

@@ -1,1996 +1,265 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f5efe3">
-<title>Kadai Call — Shop voice demo</title>
-<style>
-  :root {
-    --bg-paper: #f5efe3;
-    --bg-paper-deep: #ece3d1;
-    --surface: #fffdf8;
-    --surface-soft: #f8f2e7;
-    --surface-tint: #f1e9da;
-    --ink: #1a1814;
-    --ink-soft: #4a4338;
-    --ink-muted: #655d4f;
-    --line: #ddd3c0;
-    --line-strong: #c4b69b;
-
-    --primary: #174333;
-    --primary-hover: #103125;
-    --primary-active: #0b241b;
-    --primary-soft: #e6efe9;
-    --primary-line: #b7cfc2;
-    --primary-ink: #123628;
-
-    --amber: #b36610;
-    --amber-soft: #fbf0dc;
-    --amber-line: #e4c58f;
-    --amber-ink: #6e3d06;
-
-    --brick: #a33827;
-    --brick-hover: #872b1d;
-    --brick-soft: #faebe7;
-    --brick-line: #e4b2a9;
-    --brick-ink: #722317;
-
-    --console-bg: #1c1a16;
-    --console-bar: #26231d;
-    --console-fg: #f3ede0;
-    --console-muted: #bfb4a0;
-
-    --shadow-sm: 0 1px 2px rgba(26, 24, 20, 0.05), 0 4px 12px rgba(26, 24, 20, 0.04);
-    --shadow-md: 0 2px 6px rgba(26, 24, 20, 0.05), 0 14px 34px rgba(26, 24, 20, 0.07);
-    --shadow-lg: 0 10px 30px rgba(26, 24, 20, 0.14);
-
-    --radius-sm: 12px;
-    --radius-md: 18px;
-    --radius-lg: 24px;
-    --radius-pill: 999px;
-
-    --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, Cambria, "Times New Roman", serif;
-    --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  *, *::before, *::after {
-    box-sizing: border-box;
-  }
-
-  html {
-    background: var(--bg-paper);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    -webkit-text-size-adjust: 100%;
-  }
-
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background-color: var(--bg-paper);
-    background-image:
-      radial-gradient(circle at 12% 0%, rgba(23, 67, 51, 0.055), transparent 42%),
-      radial-gradient(circle at 92% 6%, rgba(179, 102, 16, 0.06), transparent 36%),
-      radial-gradient(rgba(26, 24, 20, 0.032) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 24px 24px;
-    color: var(--ink);
-    line-height: 1.5;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* Accessibility helpers */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .skip-link {
-    position: absolute;
-    left: -9999px;
-    top: 8px;
-    z-index: 100;
-    padding: 10px 16px;
-    border-radius: var(--radius-pill);
-    background: var(--primary);
-    color: #fffdf8;
-    font-weight: 600;
-    font-size: 14px;
-    text-decoration: none;
-    box-shadow: var(--shadow-md);
-  }
-
-  .skip-link:focus {
-    left: 16px;
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: 0.88em;
-    background: var(--surface-tint);
-    border: 1px solid var(--line);
-    padding: 1px 6px;
-    border-radius: 6px;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  /* Base buttons */
-  button {
-    font: inherit;
-    color: var(--ink);
-    cursor: pointer;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    padding: 10px 16px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 550;
-    line-height: 1.25;
-    transition:
-      background-color 150ms var(--ease),
-      border-color 150ms var(--ease),
-      color 150ms var(--ease),
-      transform 120ms var(--ease),
-      box-shadow 150ms var(--ease);
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  button:hover:not(:disabled) {
-    background: var(--surface-soft);
-    border-color: var(--ink-muted);
-    box-shadow: var(--shadow-sm);
-  }
-
-  button:active:not(:disabled) {
-    transform: translateY(1px) scale(0.99);
-    box-shadow: none;
-  }
-
-  button:disabled {
-    opacity: 0.56;
-    cursor: not-allowed;
-    box-shadow: none;
-  }
-
-  button.btn-primary {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fffdf8;
-  }
-
-  button.btn-primary:hover:not(:disabled) {
-    background: var(--primary-hover);
-    border-color: var(--primary-hover);
-  }
-
-  button.btn-primary:active:not(:disabled) {
-    background: var(--primary-active);
-    border-color: var(--primary-active);
-  }
-
-  button.btn-danger {
-    background: var(--brick);
-    border-color: var(--brick);
-    color: #fffdf8;
-  }
-
-  button.btn-danger:hover:not(:disabled) {
-    background: var(--brick-hover);
-    border-color: var(--brick-hover);
-  }
-
-  button.btn-ghost {
-    background: transparent;
-    border-color: transparent;
-    color: var(--ink-soft);
-  }
-
-  button.btn-ghost:hover:not(:disabled) {
-    background: var(--surface-tint);
-    border-color: var(--line);
-    color: var(--ink);
-    box-shadow: none;
-  }
-
-  button.btn-amber {
-    background: var(--amber-soft);
-    border-color: var(--amber-line);
-    color: var(--amber-ink);
-  }
-
-  button.btn-amber:hover:not(:disabled) {
-    background: #f5e2c0;
-    border-color: var(--amber);
-  }
-
-  button.active {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fffdf8;
-    box-shadow: 0 2px 8px rgba(23, 67, 51, 0.22);
-  }
-
-  button.active:hover:not(:disabled) {
-    background: var(--primary-hover);
-    border-color: var(--primary-hover);
-  }
-
-  .icon {
-    width: 17px;
-    height: 17px;
-    flex-shrink: 0;
-    display: inline-block;
-  }
-
-  .icon-sm {
-    width: 14px;
-    height: 14px;
-  }
-
-  /* Header */
-  .site-header {
-    width: 100%;
-    border-bottom: 1px solid var(--line);
-    background: rgba(245, 239, 227, 0.88);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    position: sticky;
-    top: 0;
-    z-index: 20;
-  }
-
-  .header-inner {
-    max-width: 1160px;
-    margin: 0 auto;
-    padding: 12px 20px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  .brand-mark {
-    width: 42px;
-    height: 42px;
-    border-radius: 14px;
-    background: var(--primary);
-    color: #fffdf8;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(23, 67, 51, 0.2);
-  }
-
-  .brand-text {
-    min-width: 0;
-  }
-
-  .brand-title {
-    font-family: var(--font-serif);
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.015em;
-    margin: 0;
-    color: var(--ink);
-  }
-
-  .brand-kicker {
-    margin: 2px 0 0;
-    font-size: 12px;
-    color: var(--ink-muted);
-    letter-spacing: 0.02em;
-  }
-
-  .header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 13px;
-    min-height: 36px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--primary-line);
-    background: var(--primary-soft);
-    color: var(--primary-ink);
-    font-size: 12.5px;
-    font-weight: 600;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-
-  .status-pill.is-warn {
-    border-color: var(--amber-line);
-    background: var(--amber-soft);
-    color: var(--amber-ink);
-  }
-
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--primary);
-    flex-shrink: 0;
-  }
-
-  .status-pill.is-warn .status-dot {
-    background: var(--amber);
-  }
-
-  /* Main layout */
-  .workspace {
-    width: 100%;
-    max-width: 1160px;
-    margin: 0 auto;
-    padding: 24px 20px 44px;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-
-  /* Intro band */
-  .intro-band {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 720px;
-  }
-
-  .intro-headline {
-    font-family: var(--font-serif);
-    font-size: clamp(26px, 4vw, 34px);
-    font-weight: 700;
-    line-height: 1.16;
-    letter-spacing: -0.02em;
-    margin: 0;
-    color: var(--ink);
-  }
-
-  .intro-copy {
-    margin: 0;
-    font-size: 15px;
-    color: var(--ink-soft);
-    line-height: 1.55;
-    overflow-wrap: anywhere;
-  }
-
-  /* Two-column editorial grid */
-  .stage-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.48fr) minmax(310px, 0.88fr);
-    gap: 22px;
-    align-items: start;
-  }
-
-  .column {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    min-width: 0;
-  }
-
-  /* Cards */
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .card-compact {
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .card-header {
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: linear-gradient(180deg, #fffdf8 0%, #faf5eb 100%);
-  }
-
-  .card-title-group {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-width: 0;
-  }
-
-  .card-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--ink);
-  }
-
-  .card-subtitle {
-    margin: 2px 0 0;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
-
-  .card-body {
-    padding: 18px 20px;
-  }
-
-  /* Toolbar & mode toggle */
-  .call-controls {
-    padding: 14px 20px;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: var(--surface-soft);
-  }
-
-  .mode-group {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 4px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-paper-deep);
-    border: 1px solid var(--line);
-    max-width: 100%;
-  }
-
-  .mode-btn {
-    min-height: 44px;
-    padding: 8px 12px;
-    border-color: transparent;
-    background: transparent;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--ink-soft);
-    white-space: nowrap;
-  }
-
-  .mode-btn:hover:not(:disabled):not(.active) {
-    background: rgba(255, 253, 248, 0.72);
-    border-color: transparent;
-    color: var(--ink);
-    box-shadow: none;
-  }
-
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 500;
-    padding: 6px 12px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink-soft);
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-
-  .pill-amber {
-    background: var(--amber-soft);
-    border-color: var(--amber-line);
-    color: var(--amber-ink);
-  }
-
-  .pill-green {
-    background: var(--primary-soft);
-    border-color: var(--primary-line);
-    color: var(--primary-ink);
-  }
-
-  .pill-brick {
-    background: var(--brick-soft);
-    border-color: var(--brick-line);
-    color: var(--brick-ink);
-  }
-
-  /* Call transcript */
-  .log-wrap {
-    padding: 20px;
-    min-height: 330px;
-    max-height: 470px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    background:
-      linear-gradient(180deg, rgba(248, 242, 231, 0.45) 0%, rgba(255, 253, 248, 0) 24px),
-      var(--surface);
-  }
-
-  #log {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-height: 220px;
-  }
-
-  .msg-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    animation: msgIn 190ms var(--ease) both;
-  }
-
-  .msg-row.caller {
-    align-items: flex-end;
-  }
-
-  .msg-row.shop {
-    align-items: flex-start;
-  }
-
-  .msg-row.err {
-    align-items: stretch;
-  }
-
-  .msg-meta {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-    padding: 0 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .msg {
-    padding: 12px 16px;
-    border-radius: 18px;
-    max-width: 86%;
-    line-height: 1.5;
-    font-size: 15px;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-
-  .msg.shop {
-    background: var(--surface-soft);
-    border: 1px solid var(--line);
-    border-bottom-left-radius: 6px;
-    color: var(--ink);
-  }
-
-  .msg.caller {
-    background: var(--ink);
-    border: 1px solid var(--ink);
-    border-bottom-right-radius: 6px;
-    color: #fffdf8;
-  }
-
-  .msg.caller.is-dtmf {
-    background: var(--amber-soft);
-    border-color: var(--amber-line);
-    color: var(--amber-ink);
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    font-weight: 600;
-  }
-
-  .msg.err {
-    background: var(--brick-soft);
-    border: 1px solid var(--brick-line);
-    color: var(--brick-ink);
-    max-width: 100%;
-    border-radius: 14px;
-    font-size: 14px;
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .msg-err-body {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .msg-err-hint {
-    font-size: 12.5px;
-    color: var(--brick-ink);
-    opacity: 0.9;
-  }
-
-  /* Typing/loading indicator */
-  .typing-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    align-self: flex-start;
-    border-radius: 16px;
-    border-bottom-left-radius: 6px;
-    background: var(--surface-soft);
-    border: 1px solid var(--line);
-    color: var(--ink-muted);
-    font-size: 13px;
-  }
-
-  .typing-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .typing-dots span {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--amber);
-    animation: pulseDot 1.1s ease-in-out infinite;
-  }
-
-  .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
-  .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
-
-  /* Inline composer */
-  .composer-area {
-    padding: 14px 20px 18px;
-    border-top: 1px solid var(--line);
-    background: var(--surface-soft);
-  }
-
-  #form {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  #text {
-    flex: 1;
-    min-width: 0;
-    min-height: 48px;
-    font: inherit;
-    font-size: 16px;
-    padding: 11px 18px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--ink);
-    transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
-  }
-
-  #text::placeholder {
-    color: var(--ink-muted);
-  }
-
-  #text:focus {
-    outline: none;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(23, 67, 51, 0.15);
-  }
-
-  #sendBtn {
-    min-height: 48px;
-    padding: 11px 22px;
-    flex-shrink: 0;
-    font-weight: 600;
-  }
-
-  .composer-hint {
-    margin: 8px 4px 0;
-    font-size: 12px;
-    color: var(--ink-muted);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  /* Order slip / Pending banner */
-  .pending-banner {
-    padding: 14px 16px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--amber-line);
-    background: var(--amber-soft);
-    color: var(--amber-ink);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .pending-banner[hidden] {
-    display: none;
-  }
-
-  .pending-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .pending-detail {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .pending-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .pending-actions button {
-    flex: 1;
-    min-width: 110px;
-  }
-
-  .orders-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .order-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 11px 14px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--primary-line);
-    background: var(--primary-soft);
-    color: var(--primary-ink);
-    font-size: 14px;
-    overflow-wrap: anywhere;
-  }
-
-  .order-id {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--primary);
-    flex-shrink: 0;
-  }
-
-  .order-desc {
-    flex: 1;
-    min-width: 0;
-    font-weight: 550;
-    color: var(--ink);
-  }
-
-  .order-total {
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--primary-ink);
-    flex-shrink: 0;
-  }
-
-  .empty-state {
-    padding: 16px;
-    border-radius: var(--radius-sm);
-    border: 1px dashed var(--line-strong);
-    background: var(--surface-soft);
-    color: var(--ink-muted);
-    font-size: 13.5px;
-    line-height: 1.5;
-    text-align: center;
-  }
-
-  /* DTMF keypad */
-  .dtmf {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .dtmf-btn {
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-    min-height: 48px;
-    justify-content: flex-start;
-    text-align: left;
-    background: var(--surface-soft);
-    border: 1px solid var(--line);
-    gap: 10px;
-    width: 100%;
-  }
-
-  .dtmf-btn:hover:not(:disabled) {
-    background: var(--amber-soft);
-    border-color: var(--amber-line);
-    color: var(--ink);
-  }
-
-  .dtmf-btn.is-invalid:hover:not(:disabled) {
-    background: var(--brick-soft);
-    border-color: var(--brick-line);
-    color: var(--brick-ink);
-  }
-
-  .key-cap {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    display: grid;
-    place-items: center;
-    font-family: var(--font-mono);
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-    flex-shrink: 0;
-    box-shadow: 0 1px 0 var(--line-strong);
-  }
-
-  .dtmf-btn.is-invalid .key-cap {
-    color: var(--brick);
-    border-color: var(--brick-line);
-    box-shadow: 0 1px 0 var(--brick-line);
-  }
-
-  .dtmf-label {
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-  }
-
-  /* Sample phrases */
-  .samples {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .sample-chip {
-    min-height: 44px;
-    padding: 9px 14px;
-    font-size: 13.5px;
-    font-weight: 500;
-    border-radius: var(--radius-pill);
-    background: var(--surface-soft);
-    border: 1px solid var(--line);
-    color: var(--ink);
-    text-align: left;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-
-  .sample-chip:hover:not(:disabled) {
-    background: var(--primary-soft);
-    border-color: var(--primary-line);
-    color: var(--primary-ink);
-  }
-
-  /* Payload inspector */
-  .wire-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
-    overflow: hidden;
-  }
-
-  details.wire-details {
-    margin: 0;
-  }
-
-  details.wire-details > summary {
-    list-style: none;
-    cursor: pointer;
-    padding: 15px 20px;
-    min-height: 52px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: linear-gradient(180deg, #fffdf8 0%, #faf5eb 100%);
-    font-family: var(--font-serif);
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--ink);
-    user-select: none;
-    transition: background-color 150ms var(--ease);
-  }
-
-  details.wire-details > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  details.wire-details > summary:hover {
-    background: var(--surface-soft);
-  }
-
-  .summary-left {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .summary-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--ink-muted);
-  }
-
-  .chevron {
-    transition: transform 180ms var(--ease);
-  }
-
-  details[open] .chevron {
-    transform: rotate(180deg);
-  }
-
-  .wire-body {
-    border-top: 1px solid var(--line);
-    background: var(--console-bg);
-  }
-
-  .wire-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 16px;
-    background: var(--console-bar);
-    border-bottom: 1px solid rgba(255, 253, 248, 0.08);
-    color: var(--console-muted);
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-
-  .wire-copy-btn {
-    min-height: 36px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-family: var(--font-sans);
-    background: rgba(255, 253, 248, 0.08);
-    border-color: rgba(255, 253, 248, 0.18);
-    color: var(--console-fg);
-  }
-
-  .wire-copy-btn:hover:not(:disabled) {
-    background: rgba(255, 253, 248, 0.16);
-    border-color: rgba(255, 253, 248, 0.3);
-    color: #fffdf8;
-    box-shadow: none;
-  }
-
-  .wire-copy-btn:focus-visible {
-    outline-color: var(--amber-line);
-  }
-
-  pre#wire {
-    margin: 0;
-    padding: 16px 18px;
-    background: var(--console-bg);
-    color: var(--console-fg);
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    line-height: 1.55;
-    overflow-x: auto;
-    max-width: 100%;
-    max-height: 320px;
-    overflow-y: auto;
-  }
-
-  /* Dialog */
-  dialog.app-dialog {
-    width: min(92vw, 420px);
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--shadow-lg);
-  }
-
-  dialog.app-dialog::backdrop {
-    background: rgba(26, 24, 20, 0.45);
-    backdrop-filter: blur(3px);
-  }
-
-  .dialog-inner {
-    padding: 22px 24px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .dialog-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 21px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-
-  .dialog-copy {
-    margin: 0;
-    font-size: 14.5px;
-    color: var(--ink-soft);
-    line-height: 1.5;
-  }
-
-  .dialog-actions {
-    margin-top: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 10px;
-  }
-
-  /* Toast */
-  .toast {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    transform: translateY(14px);
-    z-index: 60;
-    padding: 10px 18px;
-    border-radius: var(--radius-pill);
-    background: var(--ink);
-    color: #fffdf8;
-    border: 1px solid rgba(255, 253, 248, 0.14);
-    font-size: 13.5px;
-    font-weight: 550;
-    box-shadow: var(--shadow-lg);
-    opacity: 0;
-    pointer-events: none;
-    max-width: calc(100vw - 32px);
-    text-align: left;
-    overflow-wrap: anywhere;
-    transition: opacity 180ms var(--ease), transform 180ms var(--ease);
-  }
-
-  .toast.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .toast.is-error {
-    background: var(--brick);
-    border-color: var(--brick-line);
-  }
-
-  /* Footer */
-  .site-footer {
-    width: 100%;
-    border-top: 1px solid var(--line);
-    background: var(--surface-soft);
-  }
-
-  .footer-inner {
-    max-width: 1160px;
-    margin: 0 auto;
-    padding: 16px 20px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 12.5px;
-    color: var(--ink-muted);
-  }
-
-  .footer-routes {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-
-  /* Keyframes */
-  @keyframes msgIn {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes pulseDot {
-    0%, 80%, 100% {
-      opacity: 0.35;
-      transform: scale(0.82);
-    }
-    40% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  /* Responsive */
-  @media (max-width: 920px) {
-    .stage-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .log-wrap {
-      min-height: 270px;
-      max-height: 410px;
-    }
-  }
-
-  @media (max-width: 600px) {
-    .header-inner {
-      padding: 12px 14px;
-      gap: 10px;
-    }
-
-    .workspace {
-      padding: 16px 14px 36px;
-      gap: 16px;
-    }
-
-    .card {
-      border-radius: 20px;
-    }
-
-    .card-header,
-    .call-controls,
-    .card-body,
-    .composer-area {
-      padding-left: 14px;
-      padding-right: 14px;
-    }
-
-    .log-wrap {
-      padding: 14px;
-      min-height: 240px;
-      max-height: 360px;
-    }
-
-    .msg {
-      max-width: 92%;
-      font-size: 14.5px;
-      padding: 11px 14px;
-    }
-
-    .mode-group {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      border-radius: 18px;
-      padding: 5px;
-    }
-
-    .mode-btn {
-      width: 100%;
-      flex: 1 1 auto;
-      font-size: 13px;
-      padding: 10px 12px;
-      white-space: normal;
-      border-radius: 13px;
-    }
-
-    .toast {
-      left: 16px;
-      right: 16px;
-      bottom: 16px;
-      text-align: center;
-    }
-
-    #form {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    #sendBtn {
-      width: 100%;
-    }
-
-    .dtmf {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-    }
-
-    .dtmf-btn {
-      padding: 9px 10px;
-      gap: 8px;
-    }
-
-    .dtmf-label {
-      font-size: 12.5px;
-    }
-
-    .header-actions {
-      width: 100%;
-      justify-content: space-between;
-    }
-
-    details.wire-details > summary {
-      padding: 14px;
-      font-size: 16px;
-    }
-
-    .footer-inner {
-      padding: 14px;
-    }
-  }
-
-  /* Reduced motion */
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f0e4">
+  <title>Kadai Call — Local Shop Voice Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/app.js"></script>
 </head>
 <body>
-<a class="skip-link" href="#text">Skip to message input</a>
+  <a class="skip-link" href="#text">Skip to message input</a>
 
-<header class="site-header" role="banner">
-  <div class="header-inner">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.79.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.43-1.2a2 2 0 0 1 2.11-.45c.86.3 1.75.51 2.65.63A2 2 0 0 1 22 16.92z"/>
-        </svg>
+  <header class="site-header" role="banner">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.79.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.43-1.2a2 2 0 0 1 2.11-.45c.86.3 1.75.51 2.65.63A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <p class="brand-title">Kadai Call</p>
+          <p class="brand-kicker">Kirana voice counter · offline demo</p>
+        </div>
       </div>
-      <div class="brand-text">
-        <p class="brand-title">Kadai Call</p>
-        <p class="brand-kicker">Local shop voice simulator</p>
+
+      <div class="header-actions">
+        <span class="status-pill" id="healthPill" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="healthText">Checking local server…</span>
+        </span>
+        <button type="button" id="resetBtn">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          <span>New call</span>
+        </button>
       </div>
     </div>
+  </header>
 
-    <div class="header-actions">
-      <span class="status-pill" id="healthPill" role="status" aria-live="polite">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span id="healthText">Local mode · Zero charges</span>
-      </span>
-      <button type="button" id="resetBtn" onclick="requestResetCall()">
-        <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
-          <path d="M3 3v5h5"/>
-        </svg>
-        <span>New call</span>
-      </button>
-    </div>
-  </div>
-</header>
+  <main class="workspace" id="main">
+    <section class="intro-band" aria-labelledby="pageHeading">
+      <h1 class="intro-headline" id="pageHeading">Call the shop. Talk like you talk at home.</h1>
+      <p class="intro-copy">
+        Runs locally with zero Twilio credentials or charges. The same shop brain drives
+        <code>/voice</code> Gather webhooks and <code>/relay</code> ConversationRelay events.
+      </p>
+    </section>
 
-<main class="workspace" id="main">
-  <section class="intro-band" aria-labelledby="pageHeading">
-    <h1 class="intro-headline" id="pageHeading">Call the shop. Talk like you talk at home.</h1>
-    <p class="intro-copy">
-      This page runs locally with zero Twilio charges. The same brain powers
-      <code>/voice</code> Gather webhooks and <code>/relay</code> ConversationRelay events.
-    </p>
-  </section>
-
-  <div class="stage-grid">
-    <!-- Primary column: Call Stage -->
-    <div class="column">
-      <section class="card" aria-label="Active call simulator">
-        <div class="call-controls">
-          <div class="mode-group" role="group" aria-label="Call routing mode">
-            <button type="button" id="modeSim" class="mode-btn active" aria-pressed="true" onclick="setMode('sim')">Turn-by-turn (/simulate)</button>
-            <button type="button" id="modeRelay" class="mode-btn" aria-pressed="false" onclick="setMode('relay')">ConversationRelay (/relay)</button>
+    <div class="stage-grid">
+      <div class="column">
+        <section class="card" aria-label="Active call simulator">
+          <div class="call-controls">
+            <div class="mode-group" role="group" aria-label="Call routing mode">
+              <button type="button" id="modeSim" class="mode-btn active" data-mode="sim" aria-pressed="true">Gather (/simulate)</button>
+              <button type="button" id="modeRelay" class="mode-btn" data-mode="relay" aria-pressed="false">Relay (/relay)</button>
+            </div>
+            <span class="pill" id="sessionLabel" aria-live="polite"></span>
           </div>
-          <span class="pill" id="sessionLabel" aria-live="polite"></span>
-        </div>
 
-        <div class="log-wrap" id="logWrap">
-          <div id="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Call transcript"></div>
-        </div>
-
-        <div class="composer-area">
-          <form id="form" novalidate>
-            <label for="text" class="sr-only">Type what the caller says</label>
-            <input id="text" name="text" type="text" placeholder="Type what the caller says" autocomplete="off" enterkeyhint="send">
-            <button type="submit" id="sendBtn" class="btn-primary">
-              <span>Say it</span>
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 2 11 13"/>
-                <path d="M22 2 15 22l-4-9-9-4 20-7z"/>
-              </svg>
-            </button>
-          </form>
-          <div class="composer-hint">
-            <span>English, Tanglish, or Hinglish phrases supported.</span>
-            <span id="turnCounter">0 caller turns</span>
+          <div class="log-wrap" id="logWrap">
+            <div id="log" role="log" aria-live="polite" aria-relevant="additions" aria-busy="false" aria-label="Call transcript"></div>
           </div>
-        </div>
-      </section>
 
-      <section class="wire-card" aria-label="Wire payload inspector">
-        <details class="wire-details" open>
-          <summary>
-            <span class="summary-left">
+          <div class="composer-area">
+            <form id="form" novalidate>
+              <label for="text" class="sr-only">Type what the caller says</label>
+              <input id="text" name="text" type="text" placeholder="Type in English, Tanglish, or Hinglish…" autocomplete="off" enterkeyhint="send" aria-describedby="composerFeedback">
+              <button type="submit" id="sendBtn" class="btn-primary">
+                <span>Say it</span>
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 2 11 13"/>
+                  <path d="M22 2 15 22l-4-9-9-4 20-7z"/>
+                </svg>
+              </button>
+            </form>
+            <p id="composerFeedback" class="composer-feedback" role="status" aria-live="polite" hidden></p>
+            <div class="composer-hint">
+              <span>Try <code>anna rendu kg arisi venum</code>, <code>paal irukka</code>, or <code>ravi</code>.</span>
+              <span id="turnCounter">0 caller turns</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="wire-card" aria-label="Wire payload inspector">
+          <details class="wire-details" open>
+            <summary>
+              <span class="summary-left">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="16 18 22 12 16 6"/>
+                  <polyline points="8 6 2 12 8 18"/>
+                </svg>
+                <span>Latest JSON payload</span>
+              </span>
+              <span class="summary-right">
+                <span id="wireStatus">Waiting</span>
+                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </span>
+            </summary>
+            <div class="wire-body">
+              <div class="wire-toolbar">
+                <span id="wireRoute">POST /simulate or /relay</span>
+                <button type="button" class="wire-copy-btn" id="copyWireBtn">Copy JSON</button>
+              </div>
+              <pre id="wire">Send a line or press a DTMF key to inspect the wire JSON.</pre>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <aside class="column" aria-label="Shop counter controls">
+        <section class="card card-compact" aria-labelledby="ordersHeading">
+          <div class="card-header">
+            <div class="card-title-group">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="16 18 22 12 16 6"/>
-                <polyline points="8 6 2 12 8 18"/>
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+                <path d="M8 7h8"/>
+                <path d="M8 11h8"/>
+                <path d="M8 15h5"/>
               </svg>
-              <span>Latest JSON payload</span>
-            </span>
-            <span class="summary-right">
-              <span id="wireStatus">Waiting</span>
-              <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="6 9 12 15 18 9"/>
+              <div>
+                <h2 class="card-title" id="ordersHeading">Order slip</h2>
+                <p class="card-subtitle" id="ordersModeNote">Gather session (/simulate)</p>
+              </div>
+            </div>
+            <span class="pill" id="orderCountPill">0 orders</span>
+          </div>
+          <div class="card-body">
+            <div class="pending-banner" id="pendingBanner" hidden role="region" aria-label="Pending order awaiting confirmation">
+              <div class="pending-head">
+                <span>Awaiting confirmation</span>
+                <span id="pendingTotal"></span>
+              </div>
+              <div class="pending-detail" id="pendingDetail"></div>
+              <div class="pending-actions">
+                <button type="button" class="btn-primary" id="confirmPendingBtn">Confirm order</button>
+                <button type="button" class="btn-amber" id="cancelPendingBtn">Cancel</button>
+              </div>
+            </div>
+            <div id="ordersContainer">
+              <div class="empty-state">No orders confirmed in this call yet. Try ordering rice or milk from the sample phrases.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-compact" aria-labelledby="dtmfHeading">
+          <div class="card-header">
+            <div class="card-title-group">
+              <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="6" cy="5" r="1.7"/>
+                <circle cx="12" cy="5" r="1.7"/>
+                <circle cx="18" cy="5" r="1.7"/>
+                <circle cx="6" cy="11.5" r="1.7"/>
+                <circle cx="12" cy="11.5" r="1.7"/>
+                <circle cx="18" cy="11.5" r="1.7"/>
+                <circle cx="12" cy="18" r="1.7"/>
               </svg>
-            </span>
-          </summary>
-          <div class="wire-body">
-            <div class="wire-toolbar">
-              <span id="wireRoute">POST /simulate or /relay</span>
-              <button type="button" class="wire-copy-btn" id="copyWireBtn" onclick="copyWirePayload()">
-                Copy JSON
+              <div>
+                <h2 class="card-title" id="dtmfHeading">DTMF keypad</h2>
+                <p class="card-subtitle">Switches to <code>/relay</code> for keypad turns</p>
+              </div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="dtmf" role="group" aria-label="DTMF keypad">
+              <button type="button" class="dtmf-btn" data-dtmf="1">
+                <span class="key-cap" aria-hidden="true">1</span>
+                <span class="dtmf-label">DTMF 1: Order</span>
+              </button>
+              <button type="button" class="dtmf-btn" data-dtmf="2">
+                <span class="key-cap" aria-hidden="true">2</span>
+                <span class="dtmf-label">DTMF 2: Stock</span>
+              </button>
+              <button type="button" class="dtmf-btn" data-dtmf="3">
+                <span class="key-cap" aria-hidden="true">3</span>
+                <span class="dtmf-label">DTMF 3: Udhaar</span>
+              </button>
+              <button type="button" class="dtmf-btn is-invalid" data-dtmf="9">
+                <span class="key-cap" aria-hidden="true">9</span>
+                <span class="dtmf-label">DTMF 9: Invalid</span>
               </button>
             </div>
-            <pre id="wire">Send a line or press a DTMF key to inspect the JSON.</pre>
           </div>
-        </details>
-      </section>
+        </section>
+
+        <section class="card card-compact" aria-labelledby="samplesHeading">
+          <div class="card-header">
+            <div class="card-title-group">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              <div>
+                <h2 class="card-title" id="samplesHeading">Sample phrases</h2>
+                <p class="card-subtitle">Tap a line to send in the active mode</p>
+              </div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="samples" id="samples" role="group" aria-label="Sample caller phrases"></div>
+          </div>
+        </section>
+
+        <section class="card card-compact" aria-label="Live shop ledger">
+          <details class="ledger-details" id="ledgerDetails">
+            <summary>
+              <span class="summary-left">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+                <span>Shop ledger</span>
+              </span>
+              <span class="summary-right">
+                <span id="ledgerSummary">Stock &amp; udhaar</span>
+                <svg class="icon icon-sm chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </span>
+            </summary>
+            <div class="ledger-body" id="ledgerBody">
+              <div class="empty-state">Loading live stock and sample udhaar book…</div>
+            </div>
+          </details>
+        </section>
+      </aside>
     </div>
+  </main>
 
-    <!-- Secondary rail: Shop slip, DTMF keypad, Sample phrases -->
-    <aside class="column" aria-label="Shop counter controls">
-      <section class="card card-compact" aria-labelledby="ordersHeading">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
-              <path d="M8 7h8"/>
-              <path d="M8 11h8"/>
-              <path d="M8 15h5"/>
-            </svg>
-            <div>
-              <h2 class="card-title" id="ordersHeading">Order slip</h2>
-              <p class="card-subtitle" id="ordersModeNote">Gather session (/simulate)</p>
-            </div>
-          </div>
-          <span class="pill" id="orderCountPill">0 orders</span>
-        </div>
-        <div class="card-body">
-          <div class="pending-banner" id="pendingBanner" hidden role="region" aria-label="Pending order awaiting confirmation">
-            <div class="pending-head">
-              <span>Awaiting confirmation</span>
-              <span id="pendingTotal"></span>
-            </div>
-            <div class="pending-detail" id="pendingDetail"></div>
-            <div class="pending-actions">
-              <button type="button" class="btn-primary" onclick="say('confirm')">Confirm order</button>
-              <button type="button" class="btn-amber" onclick="say('cancel')">Cancel</button>
-            </div>
-          </div>
-          <div id="ordersContainer">
-            <div class="empty-state">No orders confirmed in this call yet. Try ordering rice or milk from the sample phrases.</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card card-compact" aria-labelledby="dtmfHeading">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="6" cy="5" r="1.7"/>
-              <circle cx="12" cy="5" r="1.7"/>
-              <circle cx="18" cy="5" r="1.7"/>
-              <circle cx="6" cy="11.5" r="1.7"/>
-              <circle cx="12" cy="11.5" r="1.7"/>
-              <circle cx="18" cy="11.5" r="1.7"/>
-              <circle cx="12" cy="18" r="1.7"/>
-            </svg>
-            <div>
-              <h2 class="card-title" id="dtmfHeading">DTMF keypad</h2>
-              <p class="card-subtitle">Posts keypad events to <code>/relay</code></p>
-            </div>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="dtmf" role="group" aria-label="DTMF keypad">
-            <button type="button" class="dtmf-btn" onclick="sendDtmf('1')">
-              <span class="key-cap" aria-hidden="true">1</span>
-              <span class="dtmf-label">DTMF 1: Order</span>
-            </button>
-            <button type="button" class="dtmf-btn" onclick="sendDtmf('2')">
-              <span class="key-cap" aria-hidden="true">2</span>
-              <span class="dtmf-label">DTMF 2: Stock</span>
-            </button>
-            <button type="button" class="dtmf-btn" onclick="sendDtmf('3')">
-              <span class="key-cap" aria-hidden="true">3</span>
-              <span class="dtmf-label">DTMF 3: Udhaar</span>
-            </button>
-            <button type="button" class="dtmf-btn is-invalid" onclick="sendDtmf('9')">
-              <span class="key-cap" aria-hidden="true">9</span>
-              <span class="dtmf-label">DTMF 9: Invalid</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section class="card card-compact" aria-labelledby="samplesHeading">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-            <div>
-              <h2 class="card-title" id="samplesHeading">Sample phrases</h2>
-              <p class="card-subtitle">Tap a line to send in the active mode</p>
-            </div>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="samples" id="samples" role="group" aria-label="Sample caller phrases"></div>
-        </div>
-      </section>
-    </aside>
-  </div>
-</main>
-
-<footer class="site-footer" role="contentinfo">
-  <div class="footer-inner">
-    <span>Kadai Call · Runs locally with sample shop inventory and udhaar book.</span>
-    <div class="footer-routes" aria-label="Available endpoints">
-      <code>/simulate</code>
-      <code>/simulate/reset</code>
-      <code>/relay</code>
-      <code>/voice</code>
-      <code>/twiml</code>
-      <code>/health</code>
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <span>Kadai Call · Offline demo with sample inventory and udhaar ledger. No live calls or SMS sent.</span>
+      <div class="footer-routes" aria-label="Available endpoints">
+        <code>/simulate</code>
+        <code>/simulate/reset</code>
+        <code>/relay</code>
+        <code>/catalog</code>
+        <code>/voice</code>
+        <code>/twiml</code>
+        <code>/health</code>
+      </div>
     </div>
-  </div>
-</footer>
+  </footer>
 
-<dialog id="resetDialog" class="app-dialog" aria-labelledby="resetDialogTitle" aria-describedby="resetDialogDesc">
-  <div class="dialog-inner">
-    <h2 class="dialog-title" id="resetDialogTitle">Start a new call?</h2>
-    <p class="dialog-copy" id="resetDialogDesc">
-      Starting a new call clears this transcript and resets both Gather and Relay session order slips.
-    </p>
-    <div class="dialog-actions">
-      <button type="button" onclick="closeResetDialog()">Keep call</button>
-      <button type="button" class="btn-danger" id="confirmResetBtn" onclick="confirmResetCall()">Start new call</button>
+  <dialog id="resetDialog" class="app-dialog" aria-labelledby="resetDialogTitle" aria-describedby="resetDialogDesc">
+    <div class="dialog-inner">
+      <h2 class="dialog-title" id="resetDialogTitle">Start a new call?</h2>
+      <p class="dialog-copy" id="resetDialogDesc">
+        Starting a new call clears this transcript, the wire payload preview, and both Gather and Relay session order slips.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" id="keepCallBtn">Keep call</button>
+        <button type="button" class="btn-danger" id="confirmResetBtn">Start new call</button>
+      </div>
     </div>
-  </div>
-</dialog>
+  </dialog>
 
-<div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-
-<script>
-const samples = [
-  "anna rendu kg arisi venum",
-  "aama confirm",
-  "paal irukka",
-  "bhaiya do packet doodh chahiye",
-  "haan confirm",
-  "mera udhaar bakaya kitna hai",
-  "ravi",
-  "en kadan evlo, murugan",
-  "sugar price evlo",
-  "nandri"
-];
-
-const GREETING_TEXT = "Vanakkam. Namaste. Hello. Tap a sample line, press DTMF, or type your own.";
-
-const log = document.getElementById("log");
-const logWrap = document.getElementById("logWrap");
-const wire = document.getElementById("wire");
-const wireStatus = document.getElementById("wireStatus");
-const wireRoute = document.getElementById("wireRoute");
-const sessionLabel = document.getElementById("sessionLabel");
-const turnCounter = document.getElementById("turnCounter");
-const sendBtn = document.getElementById("sendBtn");
-const resetBtn = document.getElementById("resetBtn");
-const textInput = document.getElementById("text");
-const pendingBanner = document.getElementById("pendingBanner");
-const pendingDetail = document.getElementById("pendingDetail");
-const pendingTotal = document.getElementById("pendingTotal");
-const ordersContainer = document.getElementById("ordersContainer");
-const ordersModeNote = document.getElementById("ordersModeNote");
-const orderCountPill = document.getElementById("orderCountPill");
-const healthPill = document.getElementById("healthPill");
-const healthText = document.getElementById("healthText");
-const resetDialog = document.getElementById("resetDialog");
-const toastEl = document.getElementById("toast");
-
-let mode = "sim";
-let session = newSessionId();
-let busy = false;
-let callerTurns = 0;
-let ordersByMode = { sim: [], relay: [] };
-let pendingByMode = { sim: {}, relay: {} };
-let typingNode = null;
-let toastTimer = null;
-
-function prefersReducedMotion() {
-  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function newSessionId() {
-  return "demo" + Math.random().toString(36).slice(2, 8);
-}
-
-function showToast(message, isError) {
-  clearTimeout(toastTimer);
-  toastEl.textContent = message;
-  toastEl.classList.toggle("is-error", Boolean(isError));
-  toastEl.classList.add("is-visible");
-  toastTimer = setTimeout(() => {
-    toastEl.classList.remove("is-visible");
-  }, 2600);
-}
-
-function updateBadge() {
-  sessionLabel.textContent = "Session " + session + " · " + (mode === "sim" ? "Gather" : "Relay");
-  turnCounter.textContent = callerTurns === 1 ? "1 caller turn" : callerTurns + " caller turns";
-}
-
-function setBusy(nextBusy) {
-  busy = nextBusy;
-  sendBtn.disabled = nextBusy;
-  resetBtn.disabled = nextBusy;
-  document.querySelectorAll(".sample-chip, .dtmf-btn, .pending-actions button").forEach(btn => {
-    btn.disabled = nextBusy;
-  });
-  if (nextBusy) {
-    showTyping();
-  } else {
-    hideTyping();
-  }
-}
-
-function showTyping() {
-  if (typingNode) return;
-  const node = document.createElement("div");
-  node.className = "typing-row";
-  node.setAttribute("aria-label", "Waiting for shop reply");
-  const dots = document.createElement("span");
-  dots.className = "typing-dots";
-  dots.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 3; i++) {
-    dots.appendChild(document.createElement("span"));
-  }
-  const label = document.createElement("span");
-  label.textContent = "Shop is replying";
-  node.appendChild(dots);
-  node.appendChild(label);
-  typingNode = node;
-  log.appendChild(node);
-  scrollLogToEnd();
-}
-
-function hideTyping() {
-  if (typingNode && typingNode.parentNode) {
-    typingNode.parentNode.removeChild(typingNode);
-  }
-  typingNode = null;
-}
-
-function scrollLogToEnd() {
-  if (!logWrap) return;
-  logWrap.scrollTo({
-    top: logWrap.scrollHeight,
-    behavior: prefersReducedMotion() ? "auto" : "smooth"
-  });
-}
-
-function setMode(next) {
-  if (mode === next) return;
-  mode = next;
-  const isSim = mode === "sim";
-  const modeSim = document.getElementById("modeSim");
-  const modeRelay = document.getElementById("modeRelay");
-  modeSim.classList.toggle("active", isSim);
-  modeSim.setAttribute("aria-pressed", String(isSim));
-  modeRelay.classList.toggle("active", !isSim);
-  modeRelay.setAttribute("aria-pressed", String(!isSim));
-  updateBadge();
-  renderOrderSlip();
-  showToast("Switched to " + (isSim ? "Turn-by-turn (/simulate)" : "ConversationRelay (/relay)"));
-}
-
-function formatQty(qty) {
-  const num = Number(qty);
-  if (!Number.isFinite(num)) return String(qty);
-  return Number.isInteger(num) ? String(num) : String(num);
-}
-
-function hasAnyActiveOrder() {
-  return (
-    ordersByMode.sim.length > 0 ||
-    ordersByMode.relay.length > 0 ||
-    Boolean(pendingByMode.sim && pendingByMode.sim.item) ||
-    Boolean(pendingByMode.relay && pendingByMode.relay.item)
-  );
-}
-
-function updateOrderSlip(orders, pending, targetMode) {
-  const key = targetMode === "relay" ? "relay" : "sim";
-  ordersByMode[key] = Array.isArray(orders) ? orders : [];
-  pendingByMode[key] = (pending && typeof pending === "object") ? pending : {};
-  renderOrderSlip();
-}
-
-function renderOrderSlip() {
-  const currentOrders = ordersByMode[mode] || [];
-  const currentPending = pendingByMode[mode] || {};
-  const otherMode = mode === "sim" ? "relay" : "sim";
-  const otherCount = (ordersByMode[otherMode] || []).length;
-
-  ordersModeNote.textContent = mode === "sim"
-    ? "Gather session (/simulate)"
-    : "Relay session (/relay)";
-
-  const hasPending = Boolean(currentPending && currentPending.item);
-  pendingBanner.hidden = !hasPending;
-  if (hasPending) {
-    pendingDetail.textContent = formatQty(currentPending.qty) + " × " + currentPending.item;
-    pendingTotal.textContent = "₹" + currentPending.total;
-  }
-
-  const count = currentOrders.length;
-  orderCountPill.textContent = count === 1 ? "1 order" : count + " orders";
-  orderCountPill.classList.toggle("pill-green", count > 0);
-  orderCountPill.classList.toggle("pill-amber", count === 0 && hasPending);
-
-  ordersContainer.innerHTML = "";
-  if (count === 0) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    if (hasPending) {
-      empty.textContent = "Confirm the pending item above to add it to this session's order slip.";
-    } else if (otherCount > 0) {
-      const otherLabel = otherMode === "sim" ? "Gather (/simulate)" : "Relay (/relay)";
-      empty.textContent = "No orders in this session yet. " + otherCount + (otherCount === 1 ? " order is" : " orders are") + " saved in " + otherLabel + ".";
-    } else {
-      empty.textContent = "No orders confirmed in this call yet. Try ordering rice or milk from the sample phrases.";
-    }
-    ordersContainer.appendChild(empty);
-    return;
-  }
-
-  const list = document.createElement("ul");
-  list.className = "orders-list";
-  currentOrders.forEach(order => {
-    const li = document.createElement("li");
-    li.className = "order-item";
-
-    const idSpan = document.createElement("span");
-    idSpan.className = "order-id";
-    idSpan.textContent = order.id !== undefined ? "#" + order.id : "#";
-
-    const descSpan = document.createElement("span");
-    descSpan.className = "order-desc";
-    descSpan.textContent = formatQty(order.qty) + " × " + order.item;
-
-    const totalSpan = document.createElement("span");
-    totalSpan.className = "order-total";
-    totalSpan.textContent = "₹" + order.total;
-
-    li.appendChild(idSpan);
-    li.appendChild(descSpan);
-    li.appendChild(totalSpan);
-    list.appendChild(li);
-  });
-  ordersContainer.appendChild(list);
-
-  if (otherCount > 0) {
-    const note = document.createElement("p");
-    note.className = "card-subtitle";
-    note.style.marginTop = "10px";
-    const otherLabel = otherMode === "sim" ? "Gather (/simulate)" : "Relay (/relay)";
-    note.textContent = "Also " + otherCount + (otherCount === 1 ? " order" : " orders") + " in " + otherLabel + ".";
-    ordersContainer.appendChild(note);
-  }
-}
-
-function add(text, who, opts) {
-  const options = opts || {};
-  const row = document.createElement("div");
-  row.className = "msg-row " + who;
-
-  const bubble = document.createElement("div");
-  if (who === "err") {
-    bubble.className = "msg err";
-    bubble.setAttribute("role", "alert");
-
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    icon.setAttribute("class", "icon");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("fill", "none");
-    icon.setAttribute("stroke", "currentColor");
-    icon.setAttribute("stroke-width", "2");
-    icon.setAttribute("stroke-linecap", "round");
-    icon.setAttribute("stroke-linejoin", "round");
-    icon.setAttribute("aria-hidden", "true");
-    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    circle.setAttribute("cx", "12");
-    circle.setAttribute("cy", "12");
-    circle.setAttribute("r", "10");
-    const line1 = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line1.setAttribute("x1", "12");
-    line1.setAttribute("y1", "8");
-    line1.setAttribute("x2", "12");
-    line1.setAttribute("y2", "12");
-    const line2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line2.setAttribute("x1", "12");
-    line2.setAttribute("y1", "16");
-    line2.setAttribute("x2", "12.01");
-    line2.setAttribute("y2", "16");
-    icon.appendChild(circle);
-    icon.appendChild(line1);
-    icon.appendChild(line2);
-
-    const body = document.createElement("div");
-    body.className = "msg-err-body";
-    const main = document.createElement("span");
-    main.textContent = text;
-    const hint = document.createElement("span");
-    hint.className = "msg-err-hint";
-    hint.textContent = "Check that python3 -m app.server is running, then try again.";
-    body.appendChild(main);
-    body.appendChild(hint);
-
-    bubble.appendChild(icon);
-    bubble.appendChild(body);
-  } else {
-    const meta = document.createElement("span");
-    meta.className = "msg-meta";
-    const routeTag = options.route ? " · " + options.route : "";
-    meta.textContent = (who === "caller" ? "Caller" : "Shop") + routeTag;
-    row.appendChild(meta);
-
-    bubble.className = "msg " + who + (options.dtmf ? " is-dtmf" : "");
-    bubble.textContent = text;
-  }
-
-  row.appendChild(bubble);
-  log.appendChild(row);
-  scrollLogToEnd();
-}
-
-async function postJson(url, payload) {
-  wireRoute.textContent = "POST " + url;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(payload)
-  });
-  let data = {};
-  try { data = await res.json(); } catch (_) {}
-  wire.textContent = JSON.stringify({request: {url, payload}, status: res.status, body: data}, null, 2);
-  wireStatus.textContent = res.ok ? res.status + " OK" : "HTTP " + res.status;
-  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-  return data;
-}
-
-async function say(text) {
-  const clean = (text || "").trim();
-  if (!clean || busy) return;
-  callerTurns += 1;
-  updateBadge();
-  const route = mode === "relay" ? "/relay" : "/simulate";
-  add(clean, "caller", {route});
-  setBusy(true);
-  try {
-    if (mode === "relay") {
-      const data = await postJson("/relay", {session, type: "prompt", voicePrompt: clean});
-      hideTyping();
-      const token = data.response && data.response.token;
-      add(token || "(no spoken reply)", "shop", {route: "/relay"});
-      updateOrderSlip(data.orders, data.pending, "relay");
-    } else {
-      const data = await postJson("/simulate", {session, text: clean});
-      hideTyping();
-      add(data.reply, "shop", {route: "/simulate"});
-      updateOrderSlip(data.orders, data.pending, "sim");
-    }
-  } catch (err) {
-    hideTyping();
-    add("Request failed: " + err.message, "err");
-    showToast("Request failed: " + err.message, true);
-  } finally {
-    setBusy(false);
-  }
-}
-
-async function sendDtmf(digit) {
-  if (busy) return;
-  callerTurns += 1;
-  updateBadge();
-  add("[DTMF " + digit + "]", "caller", {route: "/relay", dtmf: true});
-  setBusy(true);
-  try {
-    const data = await postJson("/relay", {session, type: "dtmf", digit});
-    hideTyping();
-    const token = data.response && data.response.token;
-    add(token || "(no spoken reply)", "shop", {route: "/relay"});
-    updateOrderSlip(data.orders, data.pending, "relay");
-  } catch (err) {
-    hideTyping();
-    add("DTMF failed: " + err.message, "err");
-    showToast("DTMF failed: " + err.message, true);
-  } finally {
-    setBusy(false);
-  }
-}
-
-function requestResetCall() {
-  if (busy) return;
-  if (hasAnyActiveOrder() && typeof resetDialog.showModal === "function") {
-    resetDialog.showModal();
-    return;
-  }
-  resetCall();
-}
-
-function closeResetDialog() {
-  if (resetDialog.open) resetDialog.close();
-}
-
-function confirmResetCall() {
-  closeResetDialog();
-  resetCall();
-}
-
-async function resetCall() {
-  setBusy(true);
-  try {
-    await postJson("/simulate/reset", {session});
-  } catch (_) {}
-  hideTyping();
-  session = newSessionId();
-  callerTurns = 0;
-  log.innerHTML = "";
-  ordersByMode = { sim: [], relay: [] };
-  pendingByMode = { sim: {}, relay: {} };
-  renderOrderSlip();
-  updateBadge();
-  add(GREETING_TEXT, "shop", {route: "ready"});
-  setBusy(false);
-  showToast("New call started");
-}
-
-async function copyWirePayload() {
-  const value = wire.textContent || "";
-  if (!value.trim()) return;
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(value);
-      showToast("JSON payload copied");
-      return;
-    }
-    throw new Error("clipboard unavailable");
-  } catch (_) {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = value;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-      showToast("JSON payload copied");
-    } catch (err) {
-      showToast("Could not copy JSON payload", true);
-    }
-  }
-}
-
-async function checkHealth() {
-  try {
-    const res = await fetch("/health");
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const data = await res.json();
-    if (data && data.ok) {
-      healthPill.classList.remove("is-warn");
-      if (data.conversation_relay_ready) {
-        healthText.textContent = "Server ready · Relay WS set";
-      } else {
-        healthText.textContent = "Local ready · Zero charges";
-      }
-      return;
-    }
-    throw new Error("not ok");
-  } catch (_) {
-    healthPill.classList.add("is-warn");
-    healthText.textContent = "Health check unavailable";
-  }
-}
-
-samples.forEach(s => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "sample-chip";
-  b.textContent = s;
-  b.onclick = () => say(s);
-  document.getElementById("samples").appendChild(b);
-});
-
-document.getElementById("form").onsubmit = e => {
-  e.preventDefault();
-  const value = textInput.value;
-  if (!value.trim()) {
-    textInput.focus();
-    return;
-  }
-  textInput.value = "";
-  say(value);
-};
-
-resetDialog.addEventListener("click", e => {
-  if (e.target === resetDialog) closeResetDialog();
-});
-
-updateBadge();
-renderOrderSlip();
-add(GREETING_TEXT, "shop", {route: "ready"});
-checkHealth();
-</script>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>
