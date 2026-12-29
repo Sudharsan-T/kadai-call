@@ -31,6 +31,7 @@ NUMBERS = {
 
 TANGLISH = ("venum", "irukka", "iruka", "evlo", "kudunga", "kadan", "sollunga", "aama", "illa", "anna", "akka", "nandri", "vanakkam")
 HINGLISH = ("chahiye", "hai kya", "kitna", "bakaya", "bhaiya", "haan", "nahi", "de do", "batao", "dhanyavaad", "namaste")
+GOODBYE_WORDS = ("bye", "thanks", "nandri", "dhanyavaad", "shukriya", "podhum")
 
 GREETING = {
     "en": "Hello, this is your shop helper. Ask for an order, stock, price or udhaar balance.",
@@ -42,6 +43,11 @@ GREETING = {
 def _has_any(text, phrases):
     """Match words or multi-word phrases on word boundaries."""
     return any(re.search(rf"\b{re.escape(p)}\b", text) for p in phrases)
+
+
+def is_goodbye(text):
+    """True when the caller is ending the call."""
+    return _has_any((text or "").lower(), GOODBYE_WORDS)
 
 
 def detect_lang(text):
@@ -91,6 +97,10 @@ class Session:
 
 class Shop:
     def __init__(self):
+        self.reset_demo_state()
+
+    def reset_demo_state(self):
+        """Restore sample inventory, udhaar book, and order sequence."""
         self.items = {k: list(v) for k, v in ITEMS.items()}
         self.udhaar = dict(UDHAAR)
         self.order_seq = 100
@@ -134,7 +144,7 @@ class Shop:
             session.awaiting_name = False
             return self._udhaar(session, t, say)
 
-        if _has_any(t, ("bye", "thanks", "nandri", "dhanyavaad", "shukriya", "podhum")):
+        if is_goodbye(t):
             return say("Thank you. Call any time.",
                        "Nandri anna. Eppo venalum call pannunga.",
                        "Dhanyavaad bhaiya. Kabhi bhi call karna.")

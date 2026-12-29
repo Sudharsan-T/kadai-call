@@ -693,6 +693,11 @@ button.btn-chip[aria-pressed="true"] {
   color: var(--yellow);
 }
 
+.trace-node.active .node-route,
+.trace-node.is-visited:not(.active) .node-route {
+  color: var(--ink);
+}
+
 .trace-node.is-visited:not(.active) .node-num {
   background: var(--ink);
   color: var(--mint);
@@ -2088,6 +2093,37 @@ dialog.app-dialog::backdrop {
     right: 14px;
     bottom: 14px;
     text-align: center;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero-title {
+    font-size: 27px;
+  }
+
+  .stepper {
+    gap: 6px;
+    padding: 5px;
+  }
+
+  .step-btn {
+    padding: 8px 9px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+
+  .twiml-tabs {
+    width: 100%;
+  }
+
+  .twiml-tab {
+    flex: 1 1 auto;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .dtmf {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

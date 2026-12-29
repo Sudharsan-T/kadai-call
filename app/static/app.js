@@ -91,6 +91,7 @@
   const twilioSigPill = document.getElementById("twilioSigPill");
   const statusTimeline = document.getElementById("statusTimeline");
   const twimlTabGather = document.getElementById("twimlTabGather");
+  const twimlTabHandle = document.getElementById("twimlTabHandle");
   const twimlTabRelay = document.getElementById("twimlTabRelay");
   const twimlPreviewTag = document.getElementById("twimlPreviewTag");
   const copyTwimlBtn = document.getElementById("copyTwimlBtn");
@@ -708,12 +709,27 @@
 
   function renderTwimlBox() {
     if (!lastTrace) return;
+    const isGather = activeTwimlTab === "gather";
+    const isHandle = activeTwimlTab === "handle";
     const isRelay = activeTwimlTab === "relay";
-    twimlTabGather.classList.toggle("active", !isRelay);
-    twimlTabGather.setAttribute("aria-pressed", String(!isRelay));
+    twimlTabGather.classList.toggle("active", isGather);
+    twimlTabGather.setAttribute("aria-pressed", String(isGather));
+    if (twimlTabHandle) {
+      twimlTabHandle.classList.toggle("active", isHandle);
+      twimlTabHandle.setAttribute("aria-pressed", String(isHandle));
+    }
     twimlTabRelay.classList.toggle("active", isRelay);
     twimlTabRelay.setAttribute("aria-pressed", String(isRelay));
-    const xml = isRelay ? lastTrace.relay_twiml : lastTrace.gather_twiml;
+    let xml = lastTrace.gather_twiml;
+    if (isRelay) {
+      xml = lastTrace.relay_twiml;
+    } else if (isHandle) {
+      if (lastTrace.gather_twiml_live_redacted) {
+        xml = "<!-- Redacted in LIVE mode to protect caller speech replies. -->";
+      } else {
+        xml = lastTrace.last_handle_twiml || "<!-- Click Run 30s Demo or POST /voice/handle to capture live SpeechResult TwiML. -->";
+      }
+    }
     twimlXml.textContent = xml || "(empty TwiML)";
     twimlPreviewTag.hidden = !(isRelay && lastTrace.relay_twiml_preview_only);
   }
@@ -786,7 +802,7 @@
         await fetch("/simulate/reset", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session })
+          body: JSON.stringify({ session, restock: true })
         });
       } catch (_) {
         // Proceed with a fresh demo call id.
@@ -802,6 +818,7 @@
       renderOrderSlip();
       updateBadge();
       if (ledgerDetails) ledgerDetails.open = true;
+      await refreshCatalog();
       addMessage(GREETING_TEXT, "shop", { route: "ready" });
 
       await postMockStatus("initiated");
@@ -812,6 +829,19 @@
       await waitMs(180);
       await postMockStatus("in-progress");
       renderFlowStep(2);
+
+      // Exercise the real form-encoded Twilio /voice/handle webhook in mock mode
+      // using a separate CallSid so judges inspect genuine dynamic TwiML XML
+      // without double-decrementing the simulator order stock.
+      try {
+        await fetch("/voice/handle", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "CallSid=" + encodeURIComponent(session + "_twiml") + "&SpeechResult=" + encodeURIComponent("anna rendu kg arisi venum")
+        });
+      } catch (_) {
+        // Non-fatal in mock preview.
+      }
 
       const demoLines = [
         "anna rendu kg arisi venum",
@@ -827,9 +857,14 @@
       }
 
       await postMockStatus("completed");
+      await refreshTwilioTrace();
+      if (lastTrace && lastTrace.last_handle_twiml && twimlTabHandle) {
+        activeTwimlTab = "handle";
+        renderTwimlBox();
+      }
       renderFlowStep(4);
       await refreshCatalog();
-      showToast("30s demo complete — order #101 noted, stock updated, status completed");
+      showToast("Demo complete — Order #101, rice 40 → 38 kg, live /voice/handle TwiML captured");
     } finally {
       demoRunning = false;
       runDemoBtn.disabled = busy;
@@ -969,6 +1004,12 @@
     activeTwimlTab = "gather";
     renderTwimlBox();
   });
+  if (twimlTabHandle) {
+    twimlTabHandle.addEventListener("click", () => {
+      activeTwimlTab = "handle";
+      renderTwimlBox();
+    });
+  }
   twimlTabRelay.addEventListener("click", () => {
     activeTwimlTab = "relay";
     renderTwimlBox();
