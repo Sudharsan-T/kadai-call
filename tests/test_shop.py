@@ -396,6 +396,10 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("innerHTML", js)
         self.assertIn("/twilio/trace", js)
         self.assertIn("/voice/status", js)
+        self.assertNotIn("live /voice/handle TwiML captured", js)
+        self.assertNotIn("capture live SpeechResult TwiML", js)
+        self.assertIn("no real call", js)
+        self.assertIn("capturedHandleTwiml = twimlRes.ok", js)
 
         st_fav, fav = call_wsgi("/favicon.svg", method="GET")
         self.assertEqual(st_fav, "200 OK")

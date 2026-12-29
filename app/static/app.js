@@ -727,7 +727,7 @@
       if (lastTrace.gather_twiml_live_redacted) {
         xml = "<!-- Redacted in LIVE mode to protect caller speech replies. -->";
       } else {
-        xml = lastTrace.last_handle_twiml || "<!-- Click Run 30s Demo or POST /voice/handle to capture live SpeechResult TwiML. -->";
+        xml = lastTrace.last_handle_twiml || "<!-- Click Run 30s Demo or POST /voice/handle locally to preview simulated SpeechResult TwiML (no real call placed). -->";
       }
     }
     twimlXml.textContent = xml || "(empty TwiML)";
@@ -830,17 +830,22 @@
       await postMockStatus("in-progress");
       renderFlowStep(2);
 
-      // Exercise the real form-encoded Twilio /voice/handle webhook in mock mode
-      // using a separate CallSid so judges inspect genuine dynamic TwiML XML
-      // without double-decrementing the simulator order stock.
-      try {
-        await fetch("/voice/handle", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "CallSid=" + encodeURIComponent(session + "_twiml") + "&SpeechResult=" + encodeURIComponent("anna rendu kg arisi venum")
-        });
-      } catch (_) {
-        // Non-fatal in mock preview.
+      const isMockMode = !lastTrace || lastTrace.mode !== "LIVE";
+      let capturedHandleTwiml = false;
+      if (isMockMode) {
+        // Exercise the form-encoded /voice/handle webhook in MOCK mode only
+        // using a separate CallSid so judges inspect generated TwiML XML
+        // without double-decrementing stock or implying a real Twilio call.
+        try {
+          const twimlRes = await fetch("/voice/handle", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "CallSid=" + encodeURIComponent(session + "_twiml") + "&SpeechResult=" + encodeURIComponent("anna rendu kg arisi venum")
+          });
+          capturedHandleTwiml = twimlRes.ok;
+        } catch (_) {
+          // Non-fatal in mock preview.
+        }
       }
 
       const demoLines = [
@@ -858,13 +863,19 @@
 
       await postMockStatus("completed");
       await refreshTwilioTrace();
-      if (lastTrace && lastTrace.last_handle_twiml && twimlTabHandle) {
+      const hasHandleTwiml = capturedHandleTwiml && Boolean(lastTrace && lastTrace.last_handle_twiml);
+      if (hasHandleTwiml && twimlTabHandle) {
         activeTwimlTab = "handle";
         renderTwimlBox();
       }
       renderFlowStep(4);
       await refreshCatalog();
-      showToast("Demo complete — Order #101, rice 40 → 38 kg, live /voice/handle TwiML captured");
+      const demoPrefix = isMockMode ? "Mock demo complete — Order #101, rice 40 → 38 kg" : "Simulator demo complete";
+      showToast(
+        hasHandleTwiml
+          ? demoPrefix + ", simulated /voice/handle TwiML ready (no real call)"
+          : demoPrefix + " (no real call placed)"
+      );
     } finally {
       demoRunning = false;
       runDemoBtn.disabled = busy;
